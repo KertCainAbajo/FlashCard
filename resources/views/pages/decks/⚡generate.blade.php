@@ -8,6 +8,8 @@ use App\Services\Ai\CardGenerator;
 use App\Services\Ai\GenerationLimiter;
 use App\Services\Ai\GenerationOptions;
 use App\Services\Ai\SourceDocument;
+use App\Services\Ai\UploadPreviews;
+use App\Support\PhpIni;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -43,9 +45,21 @@ new class extends Component {
     public $newUploads = [];
 
     /**
-     * How many cards to make. Empty (null) = as many as the file supports.
+     * Which picked file is open in the preview window, if any.
      */
-    public ?int $count = null;
+    public ?int $previewIndex = null;
+
+    private const PREVIEW_TEXT_CHARACTERS = 20_000;
+
+    /**
+     * How many cards to make. Empty (null) = as many as the files support.
+     *
+     * Not typed as ?int on purpose: the browser can send "2.5" or "1e" from a number
+     * field, which would crash a typed property; validation rejects it instead.
+     *
+     * @var int|string|null
+     */
+    public $count = null;
 
     public string $style = QuestionStyle::QuestionAnswer->value;
 
@@ -54,7 +68,12 @@ new class extends Component {
      */
     public string $target = 'existing';
 
-    public ?int $targetDeckId = null;
+    /**
+     * Untyped for the same reason as $count: bad input fails validation instead of crashing.
+     *
+     * @var int|string|null
+     */
+    public $targetDeckId = null;
 
     public string $newDeckTitle = '';
 
@@ -168,11 +187,25 @@ new class extends Component {
             }
 
             $this->uploads[] = $file;
+            UploadPreviews::allow($file);
         }
 
         foreach ($problems as $problem) {
             $this->addError('uploads', $problem);
         }
+    }
+
+    /**
+     * The real per-file limit: 10 MB, or less if the server's PHP upload limit is lower
+     * (files over PHP's limit never reach the app, so promising 10 MB would be wrong).
+     */
+    #[Computed]
+    public function maxFileMegabytes(): float
+    {
+        $bytes = SourceDocument::MAX_KILOBYTES * 1024;
+        $php = PhpIni::maxUploadBytes();
+
+        return round(($php > 0 ? min($bytes, $php) : $bytes) / 1024 / 1024, 1);
     }
 
     /**
@@ -185,17 +218,76 @@ new class extends Component {
             : max(1, (int) round($bytes / 1024)).' KB';
     }
 
-    public function removeUpload(int $index): void
+    /**
+     * Remove one picked file. (Not named "removeUpload": Livewire's JavaScript
+     * reserves upload / uploadMultiple / removeUpload / cancelUpload for itself.)
+     */
+    public function removeFile(int $index): void
     {
         $file = $this->uploads[$index] ?? null;
 
         if ($file instanceof TemporaryUploadedFile) {
+            UploadPreviews::revoke($file);
             $file->delete();
         }
 
         unset($this->uploads[$index]);
         $this->uploads = array_values($this->uploads);
         $this->resetErrorBag('uploads');
+        $this->closePreview();
+    }
+
+    /**
+     * Show one of the picked files in the preview window.
+     */
+    public function openPreview(int $index): void
+    {
+        if (! isset($this->uploads[$index])) {
+            return;
+        }
+
+        $this->previewIndex = $index;
+        unset($this->previewText);
+
+        Flux::modal('file-preview')->show();
+    }
+
+    public function closePreview(): void
+    {
+        $this->previewIndex = null;
+        unset($this->previewText);
+    }
+
+    #[Computed]
+    public function previewFile(): ?TemporaryUploadedFile
+    {
+        $file = $this->previewIndex === null ? null : ($this->uploads[$this->previewIndex] ?? null);
+
+        return $file instanceof TemporaryUploadedFile ? $file : null;
+    }
+
+    /**
+     * The text of a TXT/DOCX file being previewed (the same text the AI gets),
+     * cut short for display. Null when it can't be read.
+     */
+    #[Computed]
+    public function previewText(): ?string
+    {
+        $file = $this->previewFile;
+
+        if ($file === null || UploadPreviews::kind($file) !== 'text') {
+            return null;
+        }
+
+        try {
+            $text = (string) SourceDocument::fromUpload($file)->text;
+        } catch (CardGenerationException) {
+            return null;
+        }
+
+        return mb_strlen($text) > self::PREVIEW_TEXT_CHARACTERS
+            ? mb_substr($text, 0, self::PREVIEW_TEXT_CHARACTERS)."\n\n…"
+            : $text;
     }
 
     /**
@@ -295,7 +387,7 @@ new class extends Component {
             // on top so it never kills the request (that shows a blank error page).
             @set_time_limit((int) config('services.gemini.total_timeout', 270) + 60);
 
-            $cards = $generator->generate(array_values($this->uploads), new GenerationOptions($this->count, QuestionStyle::from($this->style)));
+            $cards = $generator->generate(array_values($this->uploads), new GenerationOptions(filled($this->count) ? (int) $this->count : null, QuestionStyle::from($this->style)));
 
             $this->cards = array_map(fn (array $card): array => [...$card, 'selected' => true], $cards);
         } catch (CardGenerationException $e) {
@@ -365,7 +457,7 @@ new class extends Component {
 
         $target = $this->target === 'new'
             ? $user->decks()->create(['title' => trim($this->newDeckTitle)])
-            : $user->decks()->findOrFail($this->targetDeckId);
+            : $user->decks()->findOrFail((int) $this->targetDeckId);
 
         $this->authorize('update', $target);
 
@@ -380,12 +472,14 @@ new class extends Component {
     {
         foreach ($this->uploads as $file) {
             if ($file instanceof TemporaryUploadedFile) {
+                UploadPreviews::revoke($file);
                 $file->delete();
             }
         }
 
         $this->uploads = [];
         $this->newUploads = [];
+        $this->closePreview();
     }
 
     public function render()
@@ -418,12 +512,46 @@ new class extends Component {
             <flux:callout.text>{{ __('Add a GEMINI_API_KEY to the server environment to enable it.') }}</flux:callout.text>
         </flux:callout>
     @elseif ($cards === [])
+        {{-- Preview of a picked file --}}
+        <flux:modal name="file-preview" class="w-full md:max-w-4xl" wire:close="closePreview">
+            @if ($file = $this->previewFile)
+                @php($kind = UploadPreviews::kind($file))
+                <div class="space-y-4" data-test="file-preview">
+                    <div class="pe-8">
+                        <flux:heading size="lg" class="truncate">{{ $file->getClientOriginalName() }}</flux:heading>
+                        <flux:text size="sm">{{ $this->humanSize((int) $file->getSize()) }}</flux:text>
+                    </div>
+
+                    @if ($kind === 'image')
+                        <img
+                            src="{{ route('ai-uploads.preview', $file->getFilename()) }}"
+                            alt="{{ $file->getClientOriginalName() }}"
+                            class="mx-auto max-h-[75vh] w-auto rounded-lg object-contain"
+                        />
+                    @elseif ($kind === 'pdf')
+                        <iframe
+                            src="{{ route('ai-uploads.preview', $file->getFilename()) }}"
+                            title="{{ $file->getClientOriginalName() }}"
+                            class="h-[75vh] w-full rounded-lg border border-zinc-200 dark:border-zinc-700"
+                        ></iframe>
+                    @elseif ($this->previewText !== null)
+                        <flux:text size="sm">{{ __('This is the text the AI will read from the file.') }}</flux:text>
+                        <pre class="max-h-[70vh] overflow-auto whitespace-pre-wrap rounded-lg bg-zinc-50 p-4 font-sans text-sm text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200">{{ $this->previewText }}</pre>
+                    @else
+                        <flux:callout variant="warning" icon="exclamation-triangle">
+                            <flux:callout.text>{{ __('We could not read any text from this file. It may be empty or damaged.') }}</flux:callout.text>
+                        </flux:callout>
+                    @endif
+                </div>
+            @endif
+        </flux:modal>
+
         {{-- Step 1: upload --}}
         <form wire:submit="generate" class="relative space-y-6 rounded-xl border border-zinc-200 p-4 sm:p-6 dark:border-zinc-700">
             <flux:field>
                 <flux:label>{{ __('Files') }}</flux:label>
                 <flux:description>
-                    {{ __('PDF, JPG, PNG, WEBP, TXT or DOCX. Up to :max files, 10 MB each. All files are turned into one set of cards.', ['max' => SourceDocument::MAX_FILES]) }}
+                    {{ __('PDF, JPG, PNG, WEBP, TXT or DOCX. Up to :max files, :size MB each. All files are turned into one set of cards.', ['max' => SourceDocument::MAX_FILES, 'size' => $this->maxFileMegabytes]) }}
                 </flux:description>
 
                 {{-- Drop zone: the invisible file input covers the whole box, so clicking or dropping files both work. --}}
@@ -452,24 +580,41 @@ new class extends Component {
                 @if ($uploads !== [])
                     <ul class="mt-3 divide-y divide-zinc-200 rounded-xl border border-zinc-200 dark:divide-zinc-700 dark:border-zinc-700" data-test="upload-list">
                         @foreach ($uploads as $index => $file)
-                            <li wire:key="upload-{{ $file->getFilename() }}" class="flex items-center gap-3 p-2 ps-3">
-                                @if ($file->isPreviewable())
-                                    <img src="{{ $file->temporaryUrl() }}" alt="" class="size-10 shrink-0 rounded-md object-cover" />
-                                @else
-                                    <div class="flex size-10 shrink-0 items-center justify-center rounded-md bg-zinc-100 dark:bg-zinc-700">
-                                        <flux:icon.document-text class="size-5 text-zinc-500 dark:text-zinc-300" />
+                            @php($kind = UploadPreviews::kind($file))
+                            <li wire:key="upload-{{ $file->getFilename() }}" class="flex items-center gap-1 p-2 ps-2">
+                                {{-- Clicking the thumbnail or the name opens the preview. --}}
+                                <button
+                                    type="button"
+                                    wire:click="openPreview({{ $index }})"
+                                    class="flex min-w-0 flex-1 items-center gap-3 rounded-lg p-1 text-start hover:bg-zinc-50 dark:hover:bg-white/5"
+                                    data-test="preview-upload-{{ $index }}"
+                                >
+                                    @if ($kind === 'image')
+                                        <img src="{{ route('ai-uploads.preview', $file->getFilename()) }}" alt="" class="size-10 shrink-0 rounded-md object-cover" />
+                                    @else
+                                        <div class="flex size-10 shrink-0 items-center justify-center rounded-md bg-zinc-100 dark:bg-zinc-700">
+                                            <flux:icon.document-text class="size-5 text-zinc-500 dark:text-zinc-300" />
+                                        </div>
+                                    @endif
+                                    <div class="min-w-0 flex-1">
+                                        <div class="truncate text-sm font-medium text-zinc-800 dark:text-white">{{ $file->getClientOriginalName() }}</div>
+                                        <div class="text-xs text-zinc-500 dark:text-zinc-400">{{ $this->humanSize((int) $file->getSize()) }}</div>
                                     </div>
-                                @endif
-                                <div class="min-w-0 flex-1">
-                                    <div class="truncate text-sm font-medium text-zinc-800 dark:text-white">{{ $file->getClientOriginalName() }}</div>
-                                    <div class="text-xs text-zinc-500 dark:text-zinc-400">{{ $this->humanSize((int) $file->getSize()) }}</div>
-                                </div>
-                                <flux:button size="sm" variant="ghost" icon="x-mark" wire:click="removeUpload({{ $index }})" :aria-label="__('Remove :name', ['name' => $file->getClientOriginalName()])" />
+                                </button>
+                                <flux:button size="sm" variant="ghost" icon="eye" wire:click="openPreview({{ $index }})" :tooltip="__('View')" :aria-label="__('View :name', ['name' => $file->getClientOriginalName()])" />
+                                <flux:button size="sm" variant="ghost" icon="x-mark" wire:click="removeFile({{ $index }})" :tooltip="__('Remove')" :aria-label="__('Remove :name', ['name' => $file->getClientOriginalName()])" />
                             </li>
                         @endforeach
                     </ul>
                     <flux:text size="sm" class="mt-2">
                         {{ trans_choice(':count file selected.|:count files selected.', count($uploads)) }}
+                    </flux:text>
+                @endif
+
+                {{-- Livewire's own upload step failed (file over the server's limit, too many at once, network). --}}
+                @if ($errors->has('newUploads') || $errors->has('newUploads.*'))
+                    <flux:text size="sm" class="mt-2 font-medium text-red-500! dark:text-red-400!" data-test="upload-failed">
+                        {{ __('Some files could not be uploaded. Each file must be :size MB or smaller. If you picked several large files at once, try adding them a few at a time.', ['size' => $this->maxFileMegabytes]) }}
                     </flux:text>
                 @endif
 

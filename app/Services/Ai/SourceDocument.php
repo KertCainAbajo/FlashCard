@@ -2,6 +2,7 @@
 
 namespace App\Services\Ai;
 
+use App\Support\PhpIni;
 use DOMDocument;
 use DOMElement;
 use DOMXPath;
@@ -213,7 +214,7 @@ final class SourceDocument
      */
     private static function ensureMemory(int $bytes): bool
     {
-        $limit = self::bytesFromIni((string) ini_get('memory_limit'));
+        $limit = PhpIni::bytes('memory_limit');
 
         if ($limit < 0) {
             return true; // unlimited
@@ -226,24 +227,6 @@ final class SourceDocument
         }
 
         return $needed <= 1024 * 1024 * 1024 && ini_set('memory_limit', (string) $needed) !== false;
-    }
-
-    private static function bytesFromIni(string $value): int
-    {
-        $value = trim($value);
-
-        if ($value === '' || $value === '-1') {
-            return -1;
-        }
-
-        $number = (int) $value;
-
-        return match (strtolower(substr($value, -1))) {
-            'g' => $number * 1024 ** 3,
-            'm' => $number * 1024 ** 2,
-            'k' => $number * 1024,
-            default => $number,
-        };
     }
 
     /**

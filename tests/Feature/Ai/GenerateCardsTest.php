@@ -5,6 +5,7 @@ use App\Models\Card;
 use App\Models\Deck;
 use App\Models\User;
 use App\Services\Ai\GenerationLimiter;
+use App\Support\PhpIni;
 use GuzzleHttp\Promise\PromiseInterface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
@@ -247,7 +248,7 @@ test('picking files adds them to the list, and more can be added later', functio
         ->toBe(['notes.txt', 'b.txt', 'c.txt']);
 
     $component->assertSee('3 files selected.')
-        ->call('removeUpload', 1);
+        ->call('removeFile', 1);
 
     expect(array_map(fn ($file) => $file->getClientOriginalName(), $component->get('uploads')))
         ->toBe(['notes.txt', 'c.txt']);
@@ -644,4 +645,139 @@ describe('authorization', function () {
 
         expect($this->deck->cards()->count())->toBe(0);
     });
+});
+
+function tinyPng(): string
+{
+    return base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==');
+}
+
+test('a picked image or PDF can be viewed inline by its owner', function (string $name, string $contents, string $type) {
+    $component = generator($this->deck)
+        ->set('newUploads', [UploadedFile::fake()->createWithContent($name, $contents)]);
+
+    $filename = $component->get('uploads')[0]->getFilename();
+
+    $this->get(route('ai-uploads.preview', $filename))
+        ->assertOk()
+        ->assertHeader('Content-Type', $type)
+        ->assertHeader('Content-Disposition', 'inline; filename="preview.'.pathinfo($name, PATHINFO_EXTENSION).'"')
+        ->assertHeader('X-Content-Type-Options', 'nosniff')
+        ->assertContent($contents);
+})->with([
+    'image' => ['page.png', tinyPng(), 'image/png'],
+    'pdf' => ['notes.pdf', "%PDF-1.4\n%%EOF", 'application/pdf'],
+]);
+
+test('the preview window shows the picked file', function () {
+    $component = generator($this->deck)
+        ->set('newUploads', [UploadedFile::fake()->createWithContent('page.png', tinyPng())])
+        ->call('openPreview', 0)
+        ->assertSet('previewIndex', 0);
+
+    $component->assertSeeHtml('data-test="file-preview"')
+        ->assertSeeHtml(e(route('ai-uploads.preview', $component->get('uploads')[0]->getFilename())));
+});
+
+test('text files are previewed as the text the AI will read', function () {
+    generator($this->deck)
+        ->set('newUploads', [notesFile()])
+        ->call('openPreview', 0)
+        ->assertSee('This is the text the AI will read from the file.')
+        ->assertSee('Photosynthesis happens in the chloroplast.');
+});
+
+test('files cannot be viewed by another user, or after they are removed or used', function () {
+    Http::fake(['*' => geminiCards([['front' => 'Q', 'back' => 'A']])]);
+
+    $component = generator($this->deck)->set('newUploads', [
+        UploadedFile::fake()->createWithContent('a.png', tinyPng()),
+        UploadedFile::fake()->createWithContent('b.png', tinyPng()),
+    ]);
+    [$first, $second] = array_map(fn ($file) => $file->getFilename(), $component->get('uploads'));
+
+    $this->get(route('ai-uploads.preview', $first))->assertOk();
+
+    // Another user (a different session) can't see it, even with the link.
+    $session = session()->all();
+    session()->flush();
+    $this->actingAs(User::factory()->create())
+        ->get(route('ai-uploads.preview', $first))
+        ->assertNotFound();
+    session()->put($session);
+    $this->actingAs($this->user);
+
+    // Removed: gone.
+    $component->call('removeFile', 0);
+    $this->get(route('ai-uploads.preview', $first))->assertNotFound();
+
+    // Used for a generation: gone.
+    $component->call('generate')->assertSet('errorMessage', null);
+    $this->get(route('ai-uploads.preview', $second))->assertNotFound();
+});
+
+test('guests cannot use the preview route', function () {
+    auth()->logout();
+
+    $this->get(route('ai-uploads.preview', 'anything.bin'))->assertRedirect(route('login'));
+});
+
+test('the page never calls actions whose names Livewire reserves for uploads', function () {
+    // In the browser, wire:click="removeUpload(…)" goes to Livewire's own upload
+    // remover instead of our method, which crashed when removing a file.
+    $html = generator($this->deck)
+        ->set('newUploads', [notesFile(), UploadedFile::fake()->createWithContent('page.png', tinyPng())])
+        ->html();
+
+    expect($html)->toContain('wire:click="removeFile(0)"')
+        ->not->toMatch('/wire:[a-z.]+="\s*(upload|uploadMultiple|removeUpload|cancelUpload)\s*\(/');
+});
+
+test('a number of cards that is not a whole number of at least 1 fails validation instead of crashing', function (string $count) {
+    generator($this->deck)
+        ->set('uploads', [notesFile()])
+        ->set('count', $count)
+        ->call('generate')
+        ->assertHasErrors('count');
+
+    Http::assertNothingSent();
+})->with(['2.5', '1e', 'abc', '-3', '0']);
+
+test('clearing the number of cards means no limit', function () {
+    Http::fake(['*' => geminiCards([['front' => 'Q', 'back' => 'A']])]);
+
+    generator($this->deck)
+        ->set('count', '5')
+        ->set('count', '')
+        ->set('uploads', [notesFile()])
+        ->call('generate')
+        ->assertHasNoErrors();
+
+    Http::assertSent(fn (Request $request) => str_contains($request['contents'][0]['parts'][1]['text'], 'as many flashcards as'));
+});
+
+test('a tampered target deck id fails validation instead of crashing', function () {
+    Http::fake();
+
+    generator($this->deck)
+        ->set('targetDeckId', 'abc')
+        ->set('uploads', [notesFile()])
+        ->call('generate')
+        ->assertHasErrors('targetDeckId');
+});
+
+test('when the browser upload itself fails, a clear message is shown', function (?string $errorsJson) {
+    generator($this->deck)
+        ->call('_uploadErrored', 'newUploads', $errorsJson, true)
+        ->assertSeeHtml('data-test="upload-failed"')
+        ->assertSee('Some files could not be uploaded.');
+})->with([
+    'over the server limit (no details)' => [null],
+    'rejected by the upload rules' => [json_encode(['errors' => ['files.0' => ['The files.0 field must not be greater than 12288 kilobytes.']]])],
+]);
+
+test('the form states the real per-file size limit', function () {
+    $expected = round(min(10 * 1024 * 1024, PhpIni::maxUploadBytes() > 0 ? PhpIni::maxUploadBytes() : PHP_INT_MAX) / 1024 / 1024, 1);
+
+    generator($this->deck)->assertSee("Up to 10 files, {$expected} MB each.");
 });
