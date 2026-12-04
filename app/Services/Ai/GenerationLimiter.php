@@ -6,8 +6,8 @@ use App\Models\User;
 use Illuminate\Cache\RateLimiter;
 
 /**
- * Protects the free AI quota: each user may run a limited number of
- * generations per rolling 24 hours (config services.gemini.daily_limit).
+ * Optionally limits how many generations each user may run per rolling 24 hours
+ * (config services.gemini.daily_limit). A limit of 0 means unlimited.
  */
 class GenerationLimiter
 {
@@ -18,19 +18,27 @@ class GenerationLimiter
         private readonly int $maxPerDay,
     ) {}
 
+    public function isUnlimited(): bool
+    {
+        return $this->maxPerDay <= 0;
+    }
+
     public function maxPerDay(): int
     {
         return $this->maxPerDay;
     }
 
-    public function remaining(User $user): int
+    /**
+     * Generations left today, or null when there is no limit.
+     */
+    public function remaining(User $user): ?int
     {
-        return $this->limiter->remaining($this->key($user), $this->maxPerDay);
+        return $this->isUnlimited() ? null : $this->limiter->remaining($this->key($user), $this->maxPerDay);
     }
 
     public function tooMany(User $user): bool
     {
-        return $this->limiter->tooManyAttempts($this->key($user), $this->maxPerDay);
+        return ! $this->isUnlimited() && $this->limiter->tooManyAttempts($this->key($user), $this->maxPerDay);
     }
 
     /**
@@ -47,7 +55,9 @@ class GenerationLimiter
      */
     public function hit(User $user): void
     {
-        $this->limiter->hit($this->key($user), self::DECAY_SECONDS);
+        if (! $this->isUnlimited()) {
+            $this->limiter->hit($this->key($user), self::DECAY_SECONDS);
+        }
     }
 
     /**
@@ -55,7 +65,7 @@ class GenerationLimiter
      */
     public function refund(User $user): void
     {
-        if ($this->limiter->attempts($this->key($user)) > 0) {
+        if (! $this->isUnlimited() && $this->limiter->attempts($this->key($user)) > 0) {
             $this->limiter->decrement($this->key($user), self::DECAY_SECONDS);
         }
     }

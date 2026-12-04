@@ -11,6 +11,7 @@ use App\Services\Ai\SourceDocument;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
@@ -27,10 +28,24 @@ new class extends Component {
     #[Locked]
     public Deck $deck;
 
-    /** @var TemporaryUploadedFile|null */
-    public $upload = null;
+    /**
+     * The files picked so far (they are added to, not replaced, each time the user picks more).
+     *
+     * @var list<TemporaryUploadedFile>
+     */
+    public array $uploads = [];
 
-    public int $count = 10;
+    /**
+     * Bound to the file input; moved into $uploads as soon as it changes.
+     *
+     * @var array<int, TemporaryUploadedFile>|TemporaryUploadedFile|null
+     */
+    public $newUploads = [];
+
+    /**
+     * How many cards to make. Empty (null) = as many as the file supports.
+     */
+    public ?int $count = null;
 
     public string $style = QuestionStyle::QuestionAnswer->value;
 
@@ -77,8 +92,11 @@ new class extends Component {
         return app(CardGenerator::class)->isAvailable();
     }
 
+    /**
+     * Generations left today, or null when there is no daily limit.
+     */
     #[Computed]
-    public function remaining(): int
+    public function remaining(): ?int
     {
         return app(GenerationLimiter::class)->remaining(Auth::user());
     }
@@ -97,10 +115,98 @@ new class extends Component {
     protected function uploadRules(): array
     {
         return [
-            'upload' => ['required', 'file', 'max:'.SourceDocument::MAX_KILOBYTES, 'extensions:'.implode(',', SourceDocument::EXTENSIONS)],
-            'count' => ['required', 'integer', 'between:'.GenerationOptions::MIN_CARDS.','.GenerationOptions::MAX_CARDS],
+            'uploads' => ['required', 'array', 'max:'.SourceDocument::MAX_FILES],
+            'uploads.*' => self::fileRules(),
+            'count' => ['nullable', 'integer', 'min:'.GenerationOptions::MIN_CARDS],
             'style' => ['required', Rule::enum(QuestionStyle::class)],
             ...$this->targetRules(),
+        ];
+    }
+
+    /**
+     * Rules for one uploaded file.
+     *
+     * @return list<string>
+     */
+    protected static function fileRules(): array
+    {
+        return ['file', 'max:'.SourceDocument::MAX_KILOBYTES, 'extensions:'.implode(',', SourceDocument::EXTENSIONS)];
+    }
+
+    /**
+     * Each time the user picks files, check them one by one and add the good ones
+     * to the list. Bad files are deleted straight away with a message naming them.
+     */
+    public function updatedNewUploads(): void
+    {
+        $picked = array_values(array_filter(
+            is_array($this->newUploads) ? $this->newUploads : [$this->newUploads],
+            fn ($file): bool => $file instanceof TemporaryUploadedFile,
+        ));
+        $this->newUploads = [];
+        $this->resetErrorBag('uploads');
+
+        $problems = [];
+
+        foreach ($picked as $file) {
+            $name = $file->getClientOriginalName();
+
+            if (count($this->uploads) >= SourceDocument::MAX_FILES) {
+                $file->delete();
+                $problems[] = __('":name" was not added: you can add up to :max files.', ['name' => $name, 'max' => SourceDocument::MAX_FILES]);
+
+                continue;
+            }
+
+            $validator = Validator::make(['file' => $file], ['file' => self::fileRules()], $this->fileMessages());
+
+            if ($validator->fails()) {
+                $file->delete();
+                $problems[] = '"'.$name.'": '.$validator->errors()->first('file');
+
+                continue;
+            }
+
+            $this->uploads[] = $file;
+        }
+
+        foreach ($problems as $problem) {
+            $this->addError('uploads', $problem);
+        }
+    }
+
+    /**
+     * "850 KB" / "3.2 MB" (no intl extension needed).
+     */
+    public function humanSize(int $bytes): string
+    {
+        return $bytes >= 1024 * 1024
+            ? round($bytes / 1024 / 1024, 1).' MB'
+            : max(1, (int) round($bytes / 1024)).' KB';
+    }
+
+    public function removeUpload(int $index): void
+    {
+        $file = $this->uploads[$index] ?? null;
+
+        if ($file instanceof TemporaryUploadedFile) {
+            $file->delete();
+        }
+
+        unset($this->uploads[$index]);
+        $this->uploads = array_values($this->uploads);
+        $this->resetErrorBag('uploads');
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function fileMessages(): array
+    {
+        return [
+            'file.max' => __('Each file must be 10 MB or smaller.'),
+            'file.extensions' => __('Please upload PDF, JPG, PNG, WEBP, TXT or DOCX files.'),
+            'file.file' => __('The file did not upload. Please try again.'),
         ];
     }
 
@@ -121,8 +227,15 @@ new class extends Component {
      */
     protected function validationAttributes(): array
     {
+        $names = [];
+
+        foreach ($this->uploads as $index => $file) {
+            $names['uploads.'.$index] = '"'.$file->getClientOriginalName().'"';
+        }
+
         return [
-            'upload' => __('file'),
+            'uploads' => __('files'),
+            ...$names,
             'count' => __('number of cards'),
             'style' => __('question style'),
             'targetDeckId' => __('deck'),
@@ -138,8 +251,10 @@ new class extends Component {
     protected function messages(): array
     {
         return [
-            'upload.max' => __('The file must be 10 MB or smaller.'),
-            'upload.extensions' => __('Please upload a PDF, JPG, PNG, WEBP, TXT or DOCX file.'),
+            'uploads.required' => __('Please add at least one file.'),
+            'uploads.max' => __('You can add up to :max files.', ['max' => SourceDocument::MAX_FILES]),
+            'uploads.*.max' => __(':attribute must be 10 MB or smaller.'),
+            'uploads.*.extensions' => __(':attribute is not a PDF, JPG, PNG, WEBP, TXT or DOCX file.'),
         ];
     }
 
@@ -155,6 +270,11 @@ new class extends Component {
 
         $user = Auth::user();
 
+        // Files are deleted once they've been sent to the AI. If we stop before
+        // sending (a file we can't read, too big together), keep them so the user
+        // can remove the problem file instead of picking everything again.
+        $keepFiles = false;
+
         try {
             if (! $generator->isAvailable()) {
                 throw CardGenerationException::notConfigured();
@@ -165,26 +285,35 @@ new class extends Component {
                     'max' => $limiter->maxPerDay(),
                     'time' => now()->addSeconds($limiter->availableIn($user))->diffForHumans(syntax: \Carbon\CarbonInterface::DIFF_ABSOLUTE),
                 ]);
+                $keepFiles = true;
 
                 return;
             }
 
             $limiter->hit($user);
-            @set_time_limit(180);
+            // The generator stops itself within its time budget; leave PHP some headroom
+            // on top so it never kills the request (that shows a blank error page).
+            @set_time_limit((int) config('services.gemini.total_timeout', 270) + 60);
 
-            $cards = $generator->generate($this->upload, new GenerationOptions($this->count, QuestionStyle::from($this->style)));
+            $cards = $generator->generate(array_values($this->uploads), new GenerationOptions($this->count, QuestionStyle::from($this->style)));
 
             $this->cards = array_map(fn (array $card): array => [...$card, 'selected' => true], $cards);
         } catch (CardGenerationException $e) {
             $this->errorMessage = $e->getMessage();
 
-            // Google was overloaded and did no work: don't charge the user's daily limit.
-            if ($e->reason === CardGenerationException::PROVIDER_OVERLOADED) {
+            $notSent = in_array($e->reason, [CardGenerationException::UNREADABLE_FILE, CardGenerationException::TOO_LARGE, CardGenerationException::NOT_CONFIGURED], true);
+            $keepFiles = $notSent;
+
+            // Nothing was sent, or Google was overloaded and did no work: don't charge the daily limit.
+            if ($notSent || $e->reason === CardGenerationException::PROVIDER_OVERLOADED) {
                 $limiter->refund($user);
             }
         } finally {
-            // Never keep the user's file: remove the temporary upload straight away.
-            $this->discardUpload();
+            // Never keep the user's files once they've been used: remove the temporary uploads.
+            if (! $keepFiles) {
+                $this->discardUploads();
+            }
+
             unset($this->remaining);
         }
     }
@@ -214,7 +343,7 @@ new class extends Component {
 
         $this->validate([
             ...$this->targetRules(),
-            'cards' => ['array', 'max:'.GenerationOptions::MAX_CARDS],
+            'cards' => ['array', 'max:'.GenerationOptions::SAFETY_MAX_CARDS],
             'cards.*.selected' => ['boolean'],
             'cards.*.front' => ['exclude_if:cards.*.selected,false', 'required', 'string', 'max:'.CardForm::SIDE_MAX_LENGTH],
             'cards.*.back' => ['exclude_if:cards.*.selected,false', 'required', 'string', 'max:'.CardForm::SIDE_MAX_LENGTH],
@@ -247,13 +376,16 @@ new class extends Component {
         $this->redirectRoute('decks.show', $target, navigate: true);
     }
 
-    private function discardUpload(): void
+    private function discardUploads(): void
     {
-        if ($this->upload instanceof TemporaryUploadedFile) {
-            $this->upload->delete();
+        foreach ($this->uploads as $file) {
+            if ($file instanceof TemporaryUploadedFile) {
+                $file->delete();
+            }
         }
 
-        $this->upload = null;
+        $this->uploads = [];
+        $this->newUploads = [];
     }
 
     public function render()
@@ -271,7 +403,7 @@ new class extends Component {
         </flux:breadcrumbs>
 
         <flux:heading size="xl" level="1">{{ __('Generate cards with AI') }}</flux:heading>
-        <flux:subheading>{{ __('Upload notes, a PDF or a photo of a page, and AI will write flashcards from it.') }}</flux:subheading>
+        <flux:subheading>{{ __('Upload notes, PDFs or photos of pages, and AI will write flashcards from them.') }}</flux:subheading>
     </div>
 
     @if ($errorMessage)
@@ -289,17 +421,66 @@ new class extends Component {
         {{-- Step 1: upload --}}
         <form wire:submit="generate" class="relative space-y-6 rounded-xl border border-zinc-200 p-4 sm:p-6 dark:border-zinc-700">
             <flux:field>
-                <flux:label>{{ __('File') }}</flux:label>
-                <flux:description>{{ __('PDF, JPG, PNG, WEBP, TXT or DOCX, up to 10 MB.') }}</flux:description>
-                <input
-                    type="file"
-                    wire:model="upload"
-                    accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.docx,application/pdf,image/jpeg,image/png,image/webp,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                    class="block w-full cursor-pointer rounded-lg border border-zinc-200 text-sm text-zinc-700 file:me-3 file:cursor-pointer file:border-0 file:bg-zinc-100 file:px-4 file:py-2.5 file:text-sm file:font-medium dark:border-zinc-600 dark:text-zinc-300 dark:file:bg-zinc-700 dark:file:text-zinc-100"
-                    data-test="upload-input"
-                />
-                <div wire:loading wire:target="upload" class="text-sm text-zinc-500">{{ __('Uploading…') }}</div>
-                <flux:error name="upload" />
+                <flux:label>{{ __('Files') }}</flux:label>
+                <flux:description>
+                    {{ __('PDF, JPG, PNG, WEBP, TXT or DOCX. Up to :max files, 10 MB each. All files are turned into one set of cards.', ['max' => SourceDocument::MAX_FILES]) }}
+                </flux:description>
+
+                {{-- Drop zone: the invisible file input covers the whole box, so clicking or dropping files both work. --}}
+                @if (count($uploads) < SourceDocument::MAX_FILES)
+                    <label class="relative flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-zinc-300 px-4 py-8 text-center transition hover:border-zinc-400 hover:bg-zinc-50 focus-within:border-zinc-500 dark:border-zinc-600 dark:hover:border-zinc-500 dark:hover:bg-white/5">
+                        <flux:icon.arrow-up-tray class="mb-1 size-6 text-zinc-400" />
+                        <span class="text-sm font-medium text-zinc-800 dark:text-white">
+                            {{ $uploads === [] ? __('Choose files or drag them here') : __('Add more files') }}
+                        </span>
+                        <span class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('You can select several files at once.') }}</span>
+                        <input
+                            type="file"
+                            multiple
+                            wire:model="newUploads"
+                            accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.docx,application/pdf,image/jpeg,image/png,image/webp,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                            class="absolute inset-0 size-full cursor-pointer opacity-0"
+                            data-test="upload-input"
+                        />
+                    </label>
+                @endif
+
+                <div wire:loading.flex wire:target="newUploads" class="items-center gap-2 text-sm text-zinc-500">
+                    <flux:icon.loading class="size-4" /> {{ __('Uploading…') }}
+                </div>
+
+                @if ($uploads !== [])
+                    <ul class="mt-3 divide-y divide-zinc-200 rounded-xl border border-zinc-200 dark:divide-zinc-700 dark:border-zinc-700" data-test="upload-list">
+                        @foreach ($uploads as $index => $file)
+                            <li wire:key="upload-{{ $file->getFilename() }}" class="flex items-center gap-3 p-2 ps-3">
+                                @if ($file->isPreviewable())
+                                    <img src="{{ $file->temporaryUrl() }}" alt="" class="size-10 shrink-0 rounded-md object-cover" />
+                                @else
+                                    <div class="flex size-10 shrink-0 items-center justify-center rounded-md bg-zinc-100 dark:bg-zinc-700">
+                                        <flux:icon.document-text class="size-5 text-zinc-500 dark:text-zinc-300" />
+                                    </div>
+                                @endif
+                                <div class="min-w-0 flex-1">
+                                    <div class="truncate text-sm font-medium text-zinc-800 dark:text-white">{{ $file->getClientOriginalName() }}</div>
+                                    <div class="text-xs text-zinc-500 dark:text-zinc-400">{{ $this->humanSize((int) $file->getSize()) }}</div>
+                                </div>
+                                <flux:button size="sm" variant="ghost" icon="x-mark" wire:click="removeUpload({{ $index }})" :aria-label="__('Remove :name', ['name' => $file->getClientOriginalName()])" />
+                            </li>
+                        @endforeach
+                    </ul>
+                    <flux:text size="sm" class="mt-2">
+                        {{ trans_choice(':count file selected.|:count files selected.', count($uploads)) }}
+                    </flux:text>
+                @endif
+
+                @foreach ($errors->get('uploads') as $message)
+                    <flux:text size="sm" class="mt-2 font-medium text-red-500! dark:text-red-400!">{{ $message }}</flux:text>
+                @endforeach
+                @foreach ($errors->get('uploads.*') as $messages)
+                    @foreach ($messages as $message)
+                        <flux:text size="sm" class="mt-2 font-medium text-red-500! dark:text-red-400!">{{ $message }}</flux:text>
+                    @endforeach
+                @endforeach
             </flux:field>
 
             <div class="grid gap-6 sm:grid-cols-2">
@@ -313,9 +494,9 @@ new class extends Component {
                     wire:model="count"
                     type="number"
                     :min="GenerationOptions::MIN_CARDS"
-                    :max="GenerationOptions::MAX_CARDS"
+                    :placeholder="__('No limit')"
                     :label="__('Number of cards')"
-                    :description="__('Between :min and :max.', ['min' => GenerationOptions::MIN_CARDS, 'max' => GenerationOptions::MAX_CARDS])"
+                    :description="__('Leave empty to get as many cards as the files support.')"
                 />
             </div>
 
@@ -335,7 +516,7 @@ new class extends Component {
             @endif
 
             <flux:text size="sm">
-                {{ __('Cards are written in the same language as your file, using only what is in it.') }}
+                {{ __('Cards are written in the same language as your files, using only what is in them. Large photos are shrunk before sending.') }}
             </flux:text>
 
             <flux:callout variant="secondary" icon="shield-exclamation">
@@ -345,21 +526,25 @@ new class extends Component {
             </flux:callout>
 
             <div class="flex flex-wrap items-center justify-between gap-3">
-                <flux:text size="sm" data-test="remaining">
-                    {{ trans_choice(':count AI generation left today.|:count AI generations left today.', $this->remaining) }}
-                </flux:text>
+                @if ($this->remaining !== null)
+                    <flux:text size="sm" data-test="remaining">
+                        {{ trans_choice(':count AI generation left today.|:count AI generations left today.', $this->remaining) }}
+                    </flux:text>
+                @else
+                    <span></span>
+                @endif
 
-                <flux:button type="submit" variant="primary" icon="sparkles" wire:loading.attr="disabled" wire:target="generate,upload" data-test="generate-button">
+                <flux:button type="submit" variant="primary" icon="sparkles" wire:loading.attr="disabled" wire:target="generate,newUploads" data-test="generate-button">
                     <span wire:loading.remove wire:target="generate">{{ __('Generate cards') }}</span>
                     <span wire:loading wire:target="generate">{{ __('Generating…') }}</span>
                 </flux:button>
             </div>
 
-            {{-- Loading overlay while the AI works (can take up to a minute for big files). --}}
+            {{-- Loading overlay while the AI works (can take minutes for many cards). --}}
             <div wire:loading.flex wire:target="generate" class="absolute inset-0 flex-col items-center justify-center gap-3 rounded-xl bg-white/85 text-center dark:bg-zinc-900/85">
                 <flux:icon.loading class="size-8" />
                 <flux:heading>{{ __('Generating…') }}</flux:heading>
-                <flux:text size="sm">{{ __('Reading your file and writing cards. This can take up to a minute.') }}</flux:text>
+                <flux:text size="sm">{{ __('Reading your files and writing cards. This usually takes under a minute, but a large number of cards can take a few minutes.') }}</flux:text>
             </div>
         </form>
     @else

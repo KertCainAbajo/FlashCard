@@ -30,7 +30,7 @@ class AppServiceProvider extends ServiceProvider
 
         $this->app->bind(GenerationLimiter::class, fn (Application $app) => new GenerationLimiter(
             $app->make(RateLimiter::class),
-            max(1, (int) config('services.gemini.daily_limit', 10)),
+            max(0, (int) config('services.gemini.daily_limit', 0)),
         ));
     }
 

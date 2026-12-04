@@ -43,7 +43,7 @@ For local development only. Never run the seeder against a production database.
 
 ## AI card generator (optional)
 
-On a deck page, **Generate with AI** turns an uploaded PDF, photo (JPG/PNG/WEBP), TXT or DOCX file (max 10 MB) into flashcards using Google Gemini. You review and edit the cards before anything is saved.
+On a deck page, **Generate with AI** turns uploaded PDFs, photos (JPG/PNG/WEBP), TXT or DOCX files into flashcards using Google Gemini. You can add up to 10 files (10 MB each); they are sent together and turned into one set of cards. Large photos are scaled down (max 2048 px, JPEG) before sending so several fit in one request (about 15 MB of files in total; change with `GEMINI_MAX_REQUEST_MB`). You review and edit the cards before anything is saved.
 
 1. Create a free API key at https://aistudio.google.com/apikey.
 2. Put it in `.env` (never commit it):
@@ -53,15 +53,17 @@ On a deck page, **Generate with AI** turns an uploaded PDF, photo (JPG/PNG/WEBP)
    ```
 3. Run `php artisan config:clear`.
 
-Each user can run 10 generations per day.
+There is no limit on how many generations a user can run. To add a per-user daily limit (for example to protect a free-tier Gemini quota shared by many users), set `AI_GENERATIONS_PER_DAY=10` in `.env`; `0` or empty means unlimited. Google's own free-tier limits still apply either way.
 
-If Google's model is overloaded (HTTP 503 "high demand", common at busy times), the app retries once and then switches to `GEMINI_FALLBACK_MODEL` (default `gemini-3.6-flash`). If both are overloaded, the user sees a message and the attempt does not count toward their daily limit.
+If Google's model is overloaded (HTTP 503 "high demand", common at busy times), the app retries once and then switches to `GEMINI_FALLBACK_MODEL` (default `gemini-3.6-flash`). If both are overloaded, the user sees a message (and, if a daily limit is set, the attempt does not count toward it).
 
-**Local upload limit:** PHP's default `upload_max_filesize` is 2 MB, so files larger than that fail to upload. To allow 10 MB files, set these in your `php.ini` (find it with `php --ini`) and restart the server:
+**Local upload limit:** PHP's default `upload_max_filesize` is 2 MB and `post_max_size` 8 MB, so bigger files fail to upload. Files picked together are uploaded in one request, so `post_max_size` must cover all of them. Set these in your `php.ini` (find it with `php --ini`) and restart the server:
 ```
 upload_max_filesize = 12M
-post_max_size = 16M
+post_max_size = 128M
+memory_limit = 512M
 ```
+Shrinking photos needs PHP's `gd` extension (`php -m` lists it); without it photos are sent as they are.
 
 Files are sent to Google to generate the cards and are deleted from the server immediately afterwards. On the free tier Google may use the content to improve its products, so the upload form warns users not to upload private or sensitive documents.
 

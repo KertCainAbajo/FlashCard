@@ -24,9 +24,28 @@ final class SourceDocument
     public const EXTENSIONS = ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'txt', 'docx'];
 
     /**
-     * Max upload size in kilobytes (10 MB).
+     * Max upload size per file in kilobytes (10 MB).
      */
     public const MAX_KILOBYTES = 10240;
+
+    /**
+     * Most files in one generation.
+     */
+    public const MAX_FILES = 10;
+
+    /**
+     * Photos larger than this (either side, in pixels) or heavier than
+     * IMAGE_SHRINK_ABOVE_BYTES are scaled down before sending, so several fit
+     * in one request. 2048 px is plenty for the AI to read text in a photo.
+     */
+    private const IMAGE_MAX_SIDE = 2048;
+
+    private const IMAGE_SHRINK_ABOVE_BYTES = 1_000_000;
+
+    /**
+     * Don't try to decode images bigger than this (pixels) in memory.
+     */
+    private const IMAGE_MAX_DECODE_PIXELS = 40_000_000;
 
     /**
      * Longest text sent to the model; anything after this is cut off.
@@ -44,6 +63,7 @@ final class SourceDocument
         public readonly string $mimeType,
         public readonly ?string $bytes = null,
         public readonly ?string $text = null,
+        public readonly string $name = '',
     ) {}
 
     /**
@@ -53,17 +73,56 @@ final class SourceDocument
     {
         $extension = strtolower($file->getClientOriginalExtension());
         $contents = (string) $file->get();
+        $name = self::cleanName($file->getClientOriginalName());
 
         if ($contents === '' || ! in_array($extension, self::EXTENSIONS, true)) {
-            throw CardGenerationException::unreadableFile();
+            throw CardGenerationException::unreadableFile($name);
         }
 
-        return match ($extension) {
-            'pdf' => self::pdf($contents),
-            'txt' => self::plainText($contents),
-            'docx' => self::docx($contents),
-            default => self::image($contents),
-        };
+        try {
+            $document = match ($extension) {
+                'pdf' => self::pdf($contents),
+                'txt' => self::plainText($contents),
+                'docx' => self::docx($contents),
+                default => self::image($contents),
+            };
+        } catch (CardGenerationException) {
+            throw CardGenerationException::unreadableFile($name);
+        }
+
+        return new self($document->mimeType, $document->bytes, $document->text, $name);
+    }
+
+    /**
+     * Copy with the text cut to at most $characters (used to share a text budget across files).
+     */
+    public function withTextLimit(int $characters): self
+    {
+        if ($this->text === null || mb_strlen($this->text) <= $characters) {
+            return $this;
+        }
+
+        return new self($this->mimeType, $this->bytes, mb_substr($this->text, 0, max(0, $characters)), $this->name);
+    }
+
+    /**
+     * Bytes this document adds to the request (inline data is sent base64-encoded).
+     */
+    public function payloadBytes(): int
+    {
+        return $this->bytes !== null
+            ? (int) (ceil(strlen($this->bytes) / 3) * 4)
+            : strlen((string) $this->text);
+    }
+
+    /**
+     * A file name safe to show to the model: no control characters, no markup, short.
+     */
+    private static function cleanName(string $name): string
+    {
+        $name = trim((string) preg_replace('/[\x00-\x1F\x7F<>]+/u', '', $name));
+
+        return mb_substr($name !== '' ? $name : 'file', 0, 100);
     }
 
     public function isInline(): bool
@@ -85,11 +144,133 @@ final class SourceDocument
         $info = @getimagesizefromstring($contents);
         $mime = is_array($info) ? $info['mime'] : null;
 
-        if (! in_array($mime, self::IMAGE_MIME_TYPES, true)) {
+        if (! is_array($info) || ! in_array($mime, self::IMAGE_MIME_TYPES, true)) {
             throw CardGenerationException::unreadableFile();
         }
 
-        return new self($mime, bytes: $contents);
+        $shrunk = self::shrinkImage($contents, $info[0], $info[1]);
+
+        return $shrunk !== null
+            ? new self('image/jpeg', bytes: $shrunk)
+            : new self($mime, bytes: $contents);
+    }
+
+    /**
+     * Scale a large photo down to IMAGE_MAX_SIDE and re-encode it as JPEG.
+     * Returns null (keep the original) when it is already small, GD is missing,
+     * there isn't enough memory, or re-encoding a normal-sized image would not help.
+     */
+    private static function shrinkImage(string $contents, int $width, int $height): ?string
+    {
+        $tooBig = max($width, $height) > self::IMAGE_MAX_SIDE || strlen($contents) > self::IMAGE_SHRINK_ABOVE_BYTES;
+
+        if (! $tooBig || ! function_exists('imagecreatefromstring') || $width * $height > self::IMAGE_MAX_DECODE_PIXELS) {
+            return null;
+        }
+
+        // Decoding needs ~5 bytes per pixel (plus a rotated copy and the smaller target).
+        // Running out of memory is a fatal error that kills the request, so check first.
+        if (! self::ensureMemory($width * $height * 10 + self::IMAGE_MAX_SIDE ** 2 * 5)) {
+            return null; // send the original instead
+        }
+
+        $source = @imagecreatefromstring($contents);
+
+        if ($source === false) {
+            return null;
+        }
+
+        $source = self::applyExifOrientation($source, $contents);
+        $width = imagesx($source);
+        $height = imagesy($source);
+
+        $scale = min(1, self::IMAGE_MAX_SIDE / max($width, $height));
+        $newWidth = max(1, (int) round($width * $scale));
+        $newHeight = max(1, (int) round($height * $scale));
+
+        $target = imagecreatetruecolor($newWidth, $newHeight);
+
+        if ($target === false) {
+            return null;
+        }
+
+        // White background, so transparent PNG/WEBP areas don't turn black in JPEG.
+        imagefill($target, 0, 0, (int) imagecolorallocate($target, 255, 255, 255));
+        imagecopyresampled($target, $source, 0, 0, 0, 0, $newWidth, $newHeight, $width, $height);
+
+        ob_start();
+        imagejpeg($target, null, 85);
+        $jpeg = (string) ob_get_clean();
+
+        // Oversized images are always replaced (fewer pixels to send); a heavy but
+        // normal-sized one only if the JPEG actually came out smaller.
+        return $jpeg !== '' && ($scale < 1 || strlen($jpeg) < strlen($contents)) ? $jpeg : null;
+    }
+
+    /**
+     * Make sure $bytes more can be allocated, raising PHP's memory_limit (up to 1 GB)
+     * if needed. Returns false when that isn't possible.
+     */
+    private static function ensureMemory(int $bytes): bool
+    {
+        $limit = self::bytesFromIni((string) ini_get('memory_limit'));
+
+        if ($limit < 0) {
+            return true; // unlimited
+        }
+
+        $needed = memory_get_usage(true) + $bytes + 16 * 1024 * 1024;
+
+        if ($needed <= $limit) {
+            return true;
+        }
+
+        return $needed <= 1024 * 1024 * 1024 && ini_set('memory_limit', (string) $needed) !== false;
+    }
+
+    private static function bytesFromIni(string $value): int
+    {
+        $value = trim($value);
+
+        if ($value === '' || $value === '-1') {
+            return -1;
+        }
+
+        $number = (int) $value;
+
+        return match (strtolower(substr($value, -1))) {
+            'g' => $number * 1024 ** 3,
+            'm' => $number * 1024 ** 2,
+            'k' => $number * 1024,
+            default => $number,
+        };
+    }
+
+    /**
+     * Phone photos are often stored sideways with an EXIF "orientation" flag.
+     * GD ignores that flag, so rotate the pixels before re-encoding.
+     */
+    private static function applyExifOrientation(\GdImage $image, string $contents): \GdImage
+    {
+        if (! function_exists('exif_read_data') || ! str_starts_with($contents, "\xFF\xD8")) {
+            return $image;
+        }
+
+        $exif = @exif_read_data('data://image/jpeg;base64,'.base64_encode($contents));
+        $angle = match (is_array($exif) ? ($exif['Orientation'] ?? 1) : 1) {
+            3 => 180,
+            6 => -90,
+            8 => 90,
+            default => 0,
+        };
+
+        if ($angle === 0) {
+            return $image;
+        }
+
+        $rotated = imagerotate($image, $angle, 0);
+
+        return $rotated !== false ? $rotated : $image;
     }
 
     private static function plainText(string $contents): self

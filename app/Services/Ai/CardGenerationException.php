@@ -21,6 +21,10 @@ class CardGenerationException extends RuntimeException
 
     public const PROVIDER_ERROR = 'provider_error';
 
+    public const TIMED_OUT = 'timed_out';
+
+    public const TOO_LARGE = 'too_large';
+
     public const BAD_RESPONSE = 'bad_response';
 
     public const NO_CARDS = 'no_cards';
@@ -35,9 +39,19 @@ class CardGenerationException extends RuntimeException
         return new self(self::NOT_CONFIGURED, __('AI card generation is not set up on this server yet.'));
     }
 
-    public static function unreadableFile(): self
+    public static function unreadableFile(?string $fileName = null): self
     {
-        return new self(self::UNREADABLE_FILE, __('We could not read that file. Please upload a PDF, image, TXT or DOCX file that is not empty or damaged.'));
+        return new self(self::UNREADABLE_FILE, $fileName === null
+            ? __('We could not read that file. Please upload a PDF, image, TXT or DOCX file that is not empty or damaged.')
+            : __('We could not read ":name". Remove it, or upload a PDF, image, TXT or DOCX file that is not empty or damaged.', ['name' => $fileName]));
+    }
+
+    /**
+     * The files together are more than one AI request can carry.
+     */
+    public static function tooLarge(int $maxMegabytes): self
+    {
+        return new self(self::TOO_LARGE, __('These files are too big to send together (about :max MB at most; photos are shrunk automatically, PDFs are not). Remove a file or two and try again.', ['max' => $maxMegabytes]));
     }
 
     /**
@@ -54,12 +68,20 @@ class CardGenerationException extends RuntimeException
      */
     public static function providerOverloaded(?Throwable $previous = null): self
     {
-        return new self(self::PROVIDER_OVERLOADED, __('Google\'s AI is overloaded right now, which happens at busy times. This try did not count toward your daily limit. Please try again in a minute.'), $previous);
+        return new self(self::PROVIDER_OVERLOADED, __('Google\'s AI is overloaded right now, which happens at busy times. Please try again in a minute.'), $previous);
     }
 
     public static function providerError(?Throwable $previous = null): self
     {
         return new self(self::PROVIDER_ERROR, __('The AI service could not process this file right now. Please try again later.'), $previous);
+    }
+
+    /**
+     * The AI did not finish within the time budget (usually a very large card count).
+     */
+    public static function timedOut(?Throwable $previous = null): self
+    {
+        return new self(self::TIMED_OUT, __('The AI took too long to finish. Try asking for fewer cards, or leave the number empty, or upload a shorter file.'), $previous);
     }
 
     public static function badResponse(): self

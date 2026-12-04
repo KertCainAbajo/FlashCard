@@ -43,8 +43,15 @@ return [
         // Used when the main model stays overloaded (HTTP 503). Set to the same value as model to disable.
         'fallback_model' => env('GEMINI_FALLBACK_MODEL') ?: 'gemini-3.6-flash',
         'base_url' => 'https://generativelanguage.googleapis.com/v1beta',
-        'timeout' => (int) (env('GEMINI_TIMEOUT') ?: 120),
-        'daily_limit' => (int) (env('AI_GENERATIONS_PER_DAY') ?: 10),
+        // Seconds for one request (large card lists take minutes to write)...
+        'timeout' => (int) (env('GEMINI_TIMEOUT') ?: 240),
+        // ...and for the whole generation, including retries and the fallback model.
+        'total_timeout' => (int) (env('GEMINI_TOTAL_TIMEOUT') ?: 270),
+        // Largest request body (MB) of files sent inline. Base64 makes files 4/3 bigger,
+        // so 20 MB fits about 15 MB of files. Photos are shrunk first; PDFs are not.
+        'max_request_mb' => (int) (env('GEMINI_MAX_REQUEST_MB') ?: 20),
+        // Generations per user per 24 hours. 0 (the default) = unlimited.
+        'daily_limit' => (int) env('AI_GENERATIONS_PER_DAY', 0),
     ],
 
 ];

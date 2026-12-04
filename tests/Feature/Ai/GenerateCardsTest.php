@@ -85,7 +85,7 @@ test('generating shows cards for review and saves nothing until confirmed', func
     ])]);
 
     generator($this->deck)
-        ->set('upload', notesFile())
+        ->set('uploads', [notesFile()])
         ->set('count', 5)
         ->call('generate')
         ->assertHasNoErrors()
@@ -106,7 +106,7 @@ test('confirming adds only the ticked cards, with the user\'s edits, to the deck
     ])]);
 
     generator($this->deck)
-        ->set('upload', notesFile())
+        ->set('uploads', [notesFile()])
         ->call('generate')
         ->set('cards.0.back', 'A1 edited')
         ->set('cards.1.selected', false)
@@ -124,7 +124,7 @@ test('cards can be saved into a new deck, which is only created on confirm', fun
     Http::fake(['*' => geminiCards([['front' => 'Q1', 'back' => 'A1']])]);
 
     $component = generator($this->deck)
-        ->set('upload', notesFile())
+        ->set('uploads', [notesFile()])
         ->set('target', 'new')
         ->set('newDeckTitle', 'Chapter 3')
         ->call('generate');
@@ -142,7 +142,7 @@ test('edited cards are validated before saving', function () {
     Http::fake(['*' => geminiCards([['front' => 'Q1', 'back' => 'A1']])]);
 
     generator($this->deck)
-        ->set('upload', notesFile())
+        ->set('uploads', [notesFile()])
         ->call('generate')
         ->set('cards.0.front', '')
         ->call('save')
@@ -155,7 +155,7 @@ test('the request uses structured output, the configured model and the API key h
     Http::fake(['*' => geminiCards([['front' => 'Q', 'back' => 'A']])]);
 
     generator($this->deck)
-        ->set('upload', notesFile())
+        ->set('uploads', [notesFile()])
         ->set('count', 7)
         ->set('style', QuestionStyle::MultipleChoice->value)
         ->call('generate');
@@ -179,7 +179,7 @@ test('PDFs and images are sent inline as base64 with their MIME type', function 
     Http::fake(['*' => geminiCards([['front' => 'Q', 'back' => 'A']])]);
 
     generator($this->deck)
-        ->set('upload', UploadedFile::fake()->createWithContent($name, $contents))
+        ->set('uploads', [UploadedFile::fake()->createWithContent($name, $contents)])
         ->call('generate')
         ->assertSet('errorMessage', null);
 
@@ -192,23 +192,139 @@ test('PDFs and images are sent inline as base64 with their MIME type', function 
     'png' => ['page.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), 'image/png'],
 ]);
 
-test('the uploaded file is deleted after generating, even when generation fails', function (bool $succeeds) {
+test('the uploaded files are deleted after generating, even when generation fails', function (bool $succeeds) {
     Http::fake(['*' => $succeeds ? geminiCards([['front' => 'Q', 'back' => 'A']]) : Http::response(['error' => ['message' => 'boom']], 500)]);
 
-    $component = generator($this->deck)->set('upload', notesFile());
-    $tempPath = $component->get('upload')->getRealPath();
-    expect(file_exists($tempPath))->toBeTrue();
+    $component = generator($this->deck)->set('uploads', [notesFile(), UploadedFile::fake()->createWithContent('more.txt', 'More notes.')]);
+    $tempPaths = array_map(fn ($file) => $file->getRealPath(), $component->get('uploads'));
+    expect($tempPaths)->toHaveCount(2)
+        ->each(fn ($path) => $path->toBeFile());
 
-    $component->call('generate')->assertSet('upload', null);
+    $component->call('generate')->assertSet('uploads', []);
 
-    expect(file_exists($tempPath))->toBeFalse();
+    foreach ($tempPaths as $path) {
+        expect(file_exists($path))->toBeFalse();
+    }
 })->with(['success' => true, 'failure' => false]);
+
+test('several files are sent together in one request, each labelled with its name', function () {
+    Http::fake(['*' => geminiCards([['front' => 'Q', 'back' => 'A']])]);
+    $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==');
+
+    generator($this->deck)
+        ->set('uploads', [
+            notesFile(),
+            UploadedFile::fake()->createWithContent('page.png', $png),
+            UploadedFile::fake()->createWithContent('chapter.pdf', "%PDF-1.4\n%%EOF"),
+        ])
+        ->call('generate')
+        ->assertSet('errorMessage', null)
+        ->assertSet('uploads', []);
+
+    Http::assertSentCount(1);
+    Http::assertSent(function (Request $request) use ($png) {
+        $parts = $request['contents'][0]['parts'];
+
+        return count($parts) === 7
+            && $parts[0]['text'] === 'File 1: notes.txt'
+            && str_contains($parts[1]['text'], 'Photosynthesis')
+            && $parts[2]['text'] === 'File 2: page.png'
+            && $parts[3]['inlineData'] === ['mimeType' => 'image/png', 'data' => base64_encode($png)]
+            && $parts[4]['text'] === 'File 3: chapter.pdf'
+            && $parts[5]['inlineData']['mimeType'] === 'application/pdf'
+            && str_contains($parts[6]['text'], 'the 3 files above')
+            && str_contains($parts[6]['text'], 'Use material from every file.');
+    });
+});
+
+test('picking files adds them to the list, and more can be added later', function () {
+    $component = generator($this->deck)
+        ->set('newUploads', [notesFile(), UploadedFile::fake()->createWithContent('b.txt', 'B')])
+        ->assertSet('newUploads', [])
+        ->set('newUploads', [UploadedFile::fake()->createWithContent('c.txt', 'C')]);
+
+    expect(array_map(fn ($file) => $file->getClientOriginalName(), $component->get('uploads')))
+        ->toBe(['notes.txt', 'b.txt', 'c.txt']);
+
+    $component->assertSee('3 files selected.')
+        ->call('removeUpload', 1);
+
+    expect(array_map(fn ($file) => $file->getClientOriginalName(), $component->get('uploads')))
+        ->toBe(['notes.txt', 'c.txt']);
+});
+
+test('bad files are not added to the list, and the message names them', function () {
+    $component = generator($this->deck)
+        ->set('newUploads', [notesFile(), UploadedFile::fake()->create('virus.exe', 10)]);
+
+    expect($component->get('uploads'))->toHaveCount(1);
+    $component->assertHasErrors('uploads')
+        ->assertSee('"virus.exe": Please upload PDF, JPG, PNG, WEBP, TXT or DOCX files.');
+});
+
+test('at most 10 files can be added', function () {
+    $files = array_map(fn (int $i) => UploadedFile::fake()->createWithContent("n{$i}.txt", "Note {$i}"), range(1, 12));
+
+    $component = generator($this->deck)->set('newUploads', $files);
+
+    expect($component->get('uploads'))->toHaveCount(10);
+    $component->assertHasErrors('uploads')
+        ->assertSee('you can add up to 10 files');
+});
+
+test('large photos are shrunk before sending', function () {
+    $image = imagecreatetruecolor(3000, 2000);
+    imagefill($image, 0, 0, (int) imagecolorallocate($image, 200, 100, 50));
+    ob_start();
+    imagepng($image);
+    $png = (string) ob_get_clean();
+
+    Http::fake(['*' => geminiCards([['front' => 'Q', 'back' => 'A']])]);
+
+    generator($this->deck)
+        ->set('uploads', [UploadedFile::fake()->createWithContent('photo.png', $png)])
+        ->call('generate')
+        ->assertSet('errorMessage', null);
+
+    Http::assertSent(function (Request $request) {
+        $inline = $request['contents'][0]['parts'][0]['inlineData'];
+        $size = getimagesizefromstring(base64_decode($inline['data']));
+
+        return $inline['mimeType'] === 'image/jpeg' && $size[0] === 2048 && $size[1] === 1365;
+    });
+})->skip(! function_exists('imagecreatetruecolor'), 'GD is not installed');
+
+test('files too big to send together are rejected before calling the API, and kept so one can be removed', function () {
+    config(['services.gemini.max_request_mb' => 1]);
+    $pdf = "%PDF-1.4\n".str_repeat('x', 600 * 1024);
+
+    generator($this->deck)
+        ->set('uploads', [
+            UploadedFile::fake()->createWithContent('a.pdf', $pdf),
+            UploadedFile::fake()->createWithContent('b.pdf', $pdf),
+        ])
+        ->call('generate')
+        ->assertSee('These files are too big to send together')
+        ->assertCount('uploads', 2);
+
+    Http::assertNothingSent();
+});
+
+test('an unreadable file is named in the message and the files are kept', function () {
+    generator($this->deck)
+        ->set('uploads', [notesFile(), UploadedFile::fake()->createWithContent('scan.pdf', 'not really a pdf')])
+        ->call('generate')
+        ->assertSee('We could not read &quot;scan.pdf&quot;', escape: false)
+        ->assertCount('uploads', 2);
+
+    Http::assertNothingSent();
+});
 
 test('bad JSON from the model shows a friendly error and saves nothing', function (string $text) {
     Http::fake(['*' => geminiReply($text)]);
 
     generator($this->deck)
-        ->set('upload', notesFile())
+        ->set('uploads', [notesFile()])
         ->call('generate')
         ->assertSet('cards', [])
         ->assertSet('errorMessage', 'The AI returned something we could not understand. Please try again.')
@@ -235,7 +351,7 @@ test('invalid or empty cards from the model are dropped, extras are cut to the r
     Http::fake(['*' => geminiCards($cards)]);
 
     $component = generator($this->deck)
-        ->set('upload', notesFile())
+        ->set('uploads', [notesFile()])
         ->set('count', 5)
         ->call('generate');
 
@@ -245,11 +361,59 @@ test('invalid or empty cards from the model are dropped, extras are cut to the r
         ->and(array_column($generated, 'front'))->toBe(['Valid', 'Q1', 'Q2', 'Q3', 'Q4']);
 });
 
+test('the number of cards has no upper limit, and empty means as many as the file supports', function () {
+    $cards = array_map(fn (int $i): array => ['front' => "Q{$i}", 'back' => "A{$i}"], range(1, 120));
+    Http::fake(['*' => geminiCards($cards)]);
+
+    $component = generator($this->deck)
+        ->assertSet('count', null)
+        ->assertSee('Leave empty to get as many cards as the files support.')
+        ->set('uploads', [notesFile()])
+        ->call('generate')
+        ->assertHasNoErrors();
+
+    expect($component->get('cards'))->toHaveCount(120);
+
+    Http::assertSent(fn (Request $request) => str_contains($request['contents'][0]['parts'][1]['text'], 'as many flashcards as the file above supports')
+        && $request['generationConfig']['maxOutputTokens'] === 65536);
+
+    $component->call('save')->assertHasNoErrors();
+    expect($this->deck->cards()->count())->toBe(120);
+});
+
+test('a large requested number of cards is accepted', function () {
+    Http::fake(['*' => geminiCards([['front' => 'Q', 'back' => 'A']])]);
+
+    generator($this->deck)
+        ->set('uploads', [notesFile()])
+        ->set('count', 250)
+        ->call('generate')
+        ->assertHasNoErrors();
+
+    Http::assertSent(fn (Request $request) => str_contains($request['contents'][0]['parts'][1]['text'], 'up to 250 flashcards'));
+});
+
+test('a reply cut off at the output limit keeps the cards that were finished', function () {
+    Http::fake(['*' => Http::response([
+        'candidates' => [[
+            'content' => ['role' => 'model', 'parts' => [['text' => '{"cards":[{"front":"Q1","back":"A1"},{"front":"Q2","back":"A2"},{"front":"Q3","ba']]],
+            'finishReason' => 'MAX_TOKENS',
+        ]],
+    ])]);
+
+    $component = generator($this->deck)
+        ->set('uploads', [notesFile()])
+        ->call('generate')
+        ->assertSet('errorMessage', null);
+
+    expect(array_column($component->get('cards'), 'front'))->toBe(['Q1', 'Q2']);
+});
+
 test('an empty card list shows a friendly "no cards" message', function () {
     Http::fake(['*' => geminiCards([])]);
 
     generator($this->deck)
-        ->set('upload', notesFile())
+        ->set('uploads', [notesFile()])
         ->call('generate')
         ->assertSet('cards', [])
         ->assertSee('No flashcards could be made from this file.');
@@ -259,7 +423,7 @@ test('API errors show a friendly message', function (int $status, string $messag
     Http::fake(['*' => Http::response(['error' => ['code' => $status, 'message' => 'internal detail']], $status)]);
 
     generator($this->deck)
-        ->set('upload', notesFile())
+        ->set('uploads', [notesFile()])
         ->call('generate')
         ->assertSet('cards', [])
         ->assertSee($message, escape: false)
@@ -281,7 +445,7 @@ test('a temporary 503 is retried and then succeeds', function () {
         ->push(json_decode(geminiCards([['front' => 'Q', 'back' => 'A']])->wait()->getBody(), true))]);
 
     generator($this->deck)
-        ->set('upload', notesFile())
+        ->set('uploads', [notesFile()])
         ->call('generate')
         ->assertSet('errorMessage', null)
         ->assertSet('cards.0.front', 'Q');
@@ -299,7 +463,7 @@ test('when the main model stays overloaded, the fallback model is used', functio
     ]);
 
     generator($this->deck)
-        ->set('upload', notesFile())
+        ->set('uploads', [notesFile()])
         ->call('generate')
         ->assertSet('errorMessage', null)
         ->assertSet('cards.0.front', 'From fallback');
@@ -309,18 +473,42 @@ test('when the main model stays overloaded, the fallback model is used', functio
 
 test('an overloaded attempt does not count toward the daily limit, other failures do', function () {
     Http::fake(['*' => Http::response(['error' => ['message' => 'high demand']], 503)]);
-    generator($this->deck)->set('upload', notesFile())->call('generate');
+    generator($this->deck)->set('uploads', [notesFile()])->call('generate');
 
     expect(app(GenerationLimiter::class)->remaining($this->user))->toBe(10);
 });
 
 test('a connection failure shows a friendly message', function () {
-    Http::fake(fn () => throw new ConnectionException('timed out'));
+    Http::fake(fn () => throw new ConnectionException('cURL error 6: Could not resolve host'));
 
     generator($this->deck)
-        ->set('upload', notesFile())
+        ->set('uploads', [notesFile()])
         ->call('generate')
         ->assertSee('The AI service could not process this file right now.');
+});
+
+test('a request that runs out of time shows a friendly message instead of crashing', function () {
+    Http::fake(fn () => throw new ConnectionException('cURL error 28: Operation timed out after 240000 milliseconds'));
+
+    generator($this->deck)
+        ->set('uploads', [notesFile()])
+        ->set('count', 1000)
+        ->call('generate')
+        ->assertSet('cards', [])
+        ->assertSee('The AI took too long to finish.')
+        ->assertSet('uploads', []);
+});
+
+test('retries stop when the total time budget is used up', function () {
+    config(['services.gemini.total_timeout' => 21]); // room for one try only (each try needs 20 s)
+    Http::fake(['*' => Http::response(['error' => ['message' => 'high demand']], 503)]);
+
+    generator($this->deck)
+        ->set('uploads', [notesFile()])
+        ->call('generate')
+        ->assertSee('Google\'s AI is overloaded right now');
+
+    Http::assertSentCount(1);
 });
 
 test('each user can generate 10 times a day, then gets a friendly message without calling the API', function () {
@@ -329,10 +517,10 @@ test('each user can generate 10 times a day, then gets a friendly message withou
     $component = generator($this->deck);
 
     foreach (range(1, 10) as $_) {
-        $component->set('upload', notesFile())->call('generate')->assertSet('errorMessage', null)->call('startOver');
+        $component->set('uploads', [notesFile()])->call('generate')->assertSet('errorMessage', null)->call('startOver');
     }
 
-    $component->set('upload', notesFile())
+    $component->set('uploads', [notesFile()])
         ->call('generate')
         ->assertSet('cards', [])
         ->assertSee('You have used all 10 AI generations for today.');
@@ -354,10 +542,25 @@ test('the daily limit is per user', function () {
         ->and($limiter->remaining($other))->toBe(10);
 });
 
+test('with no daily limit configured (the default), generations are unlimited', function () {
+    config(['services.gemini.daily_limit' => 0]);
+    app()->forgetInstance(GenerationLimiter::class);
+    Http::fake(['*' => geminiCards([['front' => 'Q', 'back' => 'A']])]);
+
+    $component = generator($this->deck)->assertDontSee('AI generations left today');
+
+    foreach (range(1, 15) as $_) {
+        $component->set('uploads', [notesFile()])->call('generate')->assertSet('errorMessage', null)->call('startOver');
+    }
+
+    Http::assertSentCount(15);
+    expect(app(GenerationLimiter::class)->remaining($this->user))->toBeNull();
+});
+
 test('failed API calls still count towards the daily limit', function () {
     Http::fake(['*' => Http::response([], 500)]);
 
-    generator($this->deck)->set('upload', notesFile())->call('generate');
+    generator($this->deck)->set('uploads', [notesFile()])->call('generate');
 
     expect(app(GenerationLimiter::class)->remaining($this->user))->toBe(9);
 });
@@ -370,20 +573,19 @@ test('upload form validation', function (array $data, array $errors) {
 
     Http::assertNothingSent();
 })->with([
-    'no file' => [['count' => 10], ['upload' => 'required']],
-    'too many cards' => [['upload' => UploadedFile::fake()->createWithContent('a.txt', 'x'), 'count' => 31], ['count' => 'between']],
-    'too few cards' => [['upload' => UploadedFile::fake()->createWithContent('a.txt', 'x'), 'count' => 4], ['count' => 'between']],
-    'bad style' => [['upload' => UploadedFile::fake()->createWithContent('a.txt', 'x'), 'style' => 'essay'], ['style']],
-    'wrong file type' => [['upload' => UploadedFile::fake()->create('virus.exe', 10)], ['upload' => 'extensions']],
-    'file too big' => [['upload' => UploadedFile::fake()->create('big.pdf', 10241, 'application/pdf')], ['upload' => 'max']],
-    'new deck without a title' => [['upload' => UploadedFile::fake()->createWithContent('a.txt', 'x'), 'target' => 'new'], ['newDeckTitle' => 'required']],
+    'no file' => [['count' => 10], ['uploads' => 'required']],
+    'zero cards' => [['uploads' => [UploadedFile::fake()->createWithContent('a.txt', 'x')], 'count' => 0], ['count' => 'min']],
+    'bad style' => [['uploads' => [UploadedFile::fake()->createWithContent('a.txt', 'x')], 'style' => 'essay'], ['style']],
+    'wrong file type' => [['uploads' => [UploadedFile::fake()->create('virus.exe', 10)]], ['uploads.0' => 'extensions']],
+    'file too big' => [['uploads' => [UploadedFile::fake()->create('big.pdf', 10241, 'application/pdf')]], ['uploads.0' => 'max']],
+    'new deck without a title' => [['uploads' => [UploadedFile::fake()->createWithContent('a.txt', 'x')], 'target' => 'new'], ['newDeckTitle' => 'required']],
 ]);
 
 test('a renamed file whose contents do not match its type is rejected before calling the API', function () {
     generator($this->deck)
-        ->set('upload', UploadedFile::fake()->createWithContent('notes.pdf', 'this is not a pdf'))
+        ->set('uploads', [UploadedFile::fake()->createWithContent('notes.pdf', 'this is not a pdf')])
         ->call('generate')
-        ->assertSee('We could not read that file.');
+        ->assertSee('We could not read "notes.pdf".');
 
     Http::assertNothingSent();
 });
@@ -395,7 +597,7 @@ test('a friendly message is shown when no API key is configured', function () {
         ->assertOk()
         ->assertSee('AI generation is not set up');
 
-    generator($this->deck)->set('upload', notesFile())->call('generate');
+    generator($this->deck)->set('uploads', [notesFile()])->call('generate');
     Http::assertNothingSent();
 });
 
@@ -420,7 +622,7 @@ describe('authorization', function () {
 
         Livewire::actingAs($this->intruder)
             ->test('pages::decks.generate', ['deck' => $mine])
-            ->set('upload', notesFile())
+            ->set('uploads', [notesFile()])
             ->set('targetDeckId', $this->deck->id) // someone else's deck
             ->call('generate')
             ->assertHasErrors(['targetDeckId' => 'exists']);
@@ -434,7 +636,7 @@ describe('authorization', function () {
 
         Livewire::actingAs($this->intruder)
             ->test('pages::decks.generate', ['deck' => $mine])
-            ->set('upload', notesFile())
+            ->set('uploads', [notesFile()])
             ->call('generate')
             ->set('targetDeckId', $this->deck->id)
             ->call('save')
