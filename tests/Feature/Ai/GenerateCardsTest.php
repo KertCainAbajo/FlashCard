@@ -1,0 +1,445 @@
+<?php
+
+use App\Enums\QuestionStyle;
+use App\Models\Card;
+use App\Models\Deck;
+use App\Models\User;
+use App\Services\Ai\GenerationLimiter;
+use GuzzleHttp\Promise\PromiseInterface;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Sleep;
+use Livewire\Features\SupportTesting\Testable;
+use Livewire\Livewire;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    config([
+        'services.gemini.key' => 'test-key',
+        'services.gemini.model' => 'gemini-test-flash',
+        'services.gemini.fallback_model' => 'gemini-test-fallback',
+        'services.gemini.daily_limit' => 10,
+    ]);
+
+    // Retries wait between attempts; don't actually sleep in tests.
+    Sleep::fake();
+
+    $this->user = User::factory()->create();
+    $this->deck = Deck::factory()->for($this->user)->create(['title' => 'Biology']);
+    $this->actingAs($this->user);
+});
+
+/**
+ * A successful Gemini generateContent reply whose text is $json.
+ */
+function geminiReply(string $json, int $status = 200): PromiseInterface
+{
+    return Http::response([
+        'candidates' => [[
+            'content' => ['role' => 'model', 'parts' => [['text' => $json]]],
+            'finishReason' => 'STOP',
+        ]],
+    ], $status);
+}
+
+/**
+ * @param  list<array{front: string, back: string}>  $cards
+ */
+function geminiCards(array $cards): PromiseInterface
+{
+    return geminiReply(json_encode(['cards' => $cards], JSON_THROW_ON_ERROR));
+}
+
+function notesFile(): UploadedFile
+{
+    return UploadedFile::fake()->createWithContent('notes.txt', "Photosynthesis happens in the chloroplast.\nMitochondria make ATP.");
+}
+
+function generator(Deck $deck): Testable
+{
+    return Livewire::test('pages::decks.generate', ['deck' => $deck]);
+}
+
+test('the generate page loads for the deck owner with the privacy note', function () {
+    $this->get(route('decks.generate', $this->deck))
+        ->assertOk()
+        ->assertSee('Generate cards with AI')
+        ->assertSee("Don't upload private or sensitive documents.")
+        ->assertSee('10 AI generations left today.');
+});
+
+test('the deck page links to the generator', function () {
+    $this->get(route('decks.show', $this->deck))
+        ->assertOk()
+        ->assertSee(route('decks.generate', $this->deck));
+});
+
+test('generating shows cards for review and saves nothing until confirmed', function () {
+    Http::fake(['*' => geminiCards([
+        ['front' => 'Where does photosynthesis happen?', 'back' => 'In the chloroplast'],
+        ['front' => 'What do mitochondria make?', 'back' => 'ATP'],
+    ])]);
+
+    generator($this->deck)
+        ->set('upload', notesFile())
+        ->set('count', 5)
+        ->call('generate')
+        ->assertHasNoErrors()
+        ->assertSet('errorMessage', null)
+        ->assertSee('Review your cards')
+        ->assertSet('cards.0.front', 'Where does photosynthesis happen?') // textareas are filled by wire:model in the browser
+        ->assertSet('cards.0.selected', true)
+        ->assertSee('Add 2 cards to deck');
+
+    expect(Card::count())->toBe(0);
+});
+
+test('confirming adds only the ticked cards, with the user\'s edits, to the deck', function () {
+    Http::fake(['*' => geminiCards([
+        ['front' => 'Q1', 'back' => 'A1'],
+        ['front' => 'Q2', 'back' => 'A2'],
+        ['front' => 'Q3', 'back' => 'A3'],
+    ])]);
+
+    generator($this->deck)
+        ->set('upload', notesFile())
+        ->call('generate')
+        ->set('cards.0.back', 'A1 edited')
+        ->set('cards.1.selected', false)
+        ->call('removeCard', 2)
+        ->assertSee('Add 1 card to deck')
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertRedirect(route('decks.show', $this->deck));
+
+    expect($this->deck->cards()->get(['front', 'back'])->toArray())
+        ->toBe([['front' => 'Q1', 'back' => 'A1 edited']]);
+});
+
+test('cards can be saved into a new deck, which is only created on confirm', function () {
+    Http::fake(['*' => geminiCards([['front' => 'Q1', 'back' => 'A1']])]);
+
+    $component = generator($this->deck)
+        ->set('upload', notesFile())
+        ->set('target', 'new')
+        ->set('newDeckTitle', 'Chapter 3')
+        ->call('generate');
+
+    expect(Deck::count())->toBe(1);
+
+    $component->call('save')->assertHasNoErrors();
+
+    $new = Deck::where('title', 'Chapter 3')->sole();
+    expect($new->user_id)->toBe($this->user->id)
+        ->and($new->cards()->count())->toBe(1);
+});
+
+test('edited cards are validated before saving', function () {
+    Http::fake(['*' => geminiCards([['front' => 'Q1', 'back' => 'A1']])]);
+
+    generator($this->deck)
+        ->set('upload', notesFile())
+        ->call('generate')
+        ->set('cards.0.front', '')
+        ->call('save')
+        ->assertHasErrors(['cards.0.front' => 'required']);
+
+    expect(Card::count())->toBe(0);
+});
+
+test('the request uses structured output, the configured model and the API key header', function () {
+    Http::fake(['*' => geminiCards([['front' => 'Q', 'back' => 'A']])]);
+
+    generator($this->deck)
+        ->set('upload', notesFile())
+        ->set('count', 7)
+        ->set('style', QuestionStyle::MultipleChoice->value)
+        ->call('generate');
+
+    Http::assertSent(function (Request $request) {
+        $config = $request['generationConfig'];
+        $parts = $request['contents'][0]['parts'];
+
+        return $request->url() === 'https://generativelanguage.googleapis.com/v1beta/models/gemini-test-flash:generateContent'
+            && $request->hasHeader('x-goog-api-key', 'test-key')
+            && $config['responseMimeType'] === 'application/json'
+            && $config['responseSchema']['properties']['cards']['type'] === 'ARRAY'
+            && str_contains($parts[0]['text'], 'Photosynthesis happens in the chloroplast.') // TXT is sent as text
+            && str_contains($parts[1]['text'], 'up to 7 flashcards')
+            && str_contains($parts[1]['text'], '"A) "')
+            && str_contains($request['systemInstruction']['parts'][0]['text'], 'Use ONLY facts');
+    });
+});
+
+test('PDFs and images are sent inline as base64 with their MIME type', function (string $name, string $contents, string $mime) {
+    Http::fake(['*' => geminiCards([['front' => 'Q', 'back' => 'A']])]);
+
+    generator($this->deck)
+        ->set('upload', UploadedFile::fake()->createWithContent($name, $contents))
+        ->call('generate')
+        ->assertSet('errorMessage', null);
+
+    Http::assertSent(fn (Request $request) => $request['contents'][0]['parts'][0]['inlineData'] === [
+        'mimeType' => $mime,
+        'data' => base64_encode($contents),
+    ]);
+})->with([
+    'pdf' => ['notes.pdf', "%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF", 'application/pdf'],
+    'png' => ['page.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), 'image/png'],
+]);
+
+test('the uploaded file is deleted after generating, even when generation fails', function (bool $succeeds) {
+    Http::fake(['*' => $succeeds ? geminiCards([['front' => 'Q', 'back' => 'A']]) : Http::response(['error' => ['message' => 'boom']], 500)]);
+
+    $component = generator($this->deck)->set('upload', notesFile());
+    $tempPath = $component->get('upload')->getRealPath();
+    expect(file_exists($tempPath))->toBeTrue();
+
+    $component->call('generate')->assertSet('upload', null);
+
+    expect(file_exists($tempPath))->toBeFalse();
+})->with(['success' => true, 'failure' => false]);
+
+test('bad JSON from the model shows a friendly error and saves nothing', function (string $text) {
+    Http::fake(['*' => geminiReply($text)]);
+
+    generator($this->deck)
+        ->set('upload', notesFile())
+        ->call('generate')
+        ->assertSet('cards', [])
+        ->assertSet('errorMessage', 'The AI returned something we could not understand. Please try again.')
+        ->assertSee('The AI returned something we could not understand.');
+})->with([
+    'not json' => ['Sure! Here are your cards: ...'],
+    'wrong shape' => ['{"flashcards": [{"q": "x"}]}'],
+    'cards not a list' => ['{"cards": "nope"}'],
+]);
+
+test('invalid or empty cards from the model are dropped, extras are cut to the requested count', function () {
+    $cards = [
+        ['front' => '  Valid  ', 'back' => ' Yes '],
+        ['front' => '', 'back' => 'missing front'],
+        ['front' => 'no back'],
+        ['front' => 'valid', 'back' => 'duplicate front (case-insensitive)'],
+        'not an object',
+    ];
+
+    foreach (range(1, 10) as $i) {
+        $cards[] = ['front' => "Q{$i}", 'back' => "A{$i}"];
+    }
+
+    Http::fake(['*' => geminiCards($cards)]);
+
+    $component = generator($this->deck)
+        ->set('upload', notesFile())
+        ->set('count', 5)
+        ->call('generate');
+
+    $generated = $component->get('cards');
+    expect($generated)->toHaveCount(5)
+        ->and($generated[0])->toBe(['front' => 'Valid', 'back' => 'Yes', 'selected' => true])
+        ->and(array_column($generated, 'front'))->toBe(['Valid', 'Q1', 'Q2', 'Q3', 'Q4']);
+});
+
+test('an empty card list shows a friendly "no cards" message', function () {
+    Http::fake(['*' => geminiCards([])]);
+
+    generator($this->deck)
+        ->set('upload', notesFile())
+        ->call('generate')
+        ->assertSet('cards', [])
+        ->assertSee('No flashcards could be made from this file.');
+});
+
+test('API errors show a friendly message', function (int $status, string $message, int $requests) {
+    Http::fake(['*' => Http::response(['error' => ['code' => $status, 'message' => 'internal detail']], $status)]);
+
+    generator($this->deck)
+        ->set('upload', notesFile())
+        ->call('generate')
+        ->assertSet('cards', [])
+        ->assertSee($message, escape: false)
+        ->assertDontSee('internal detail');
+
+    Http::assertSentCount($requests);
+})->with([
+    // 429 / 400 are not retried: retrying would only burn quota or fail the same way.
+    'quota exceeded (429)' => [429, 'free quota is used up for now', 1],
+    'bad request (400)' => [400, 'The AI service could not process this file right now.', 1],
+    // Temporary errors: 2 tries on the main model + 2 on the fallback model.
+    'overloaded (503)' => [503, 'is overloaded right now', 4],
+    'server error (500)' => [500, 'The AI service could not process this file right now.', 4],
+]);
+
+test('a temporary 503 is retried and then succeeds', function () {
+    Http::fake(['*' => Http::sequence()
+        ->push(['error' => ['message' => 'high demand']], 503)
+        ->push(json_decode(geminiCards([['front' => 'Q', 'back' => 'A']])->wait()->getBody(), true))]);
+
+    generator($this->deck)
+        ->set('upload', notesFile())
+        ->call('generate')
+        ->assertSet('errorMessage', null)
+        ->assertSet('cards.0.front', 'Q');
+
+    Http::assertSentCount(2);
+    Sleep::assertSleptTimes(1);
+});
+
+test('when the main model stays overloaded, the fallback model is used', function () {
+    config(['services.gemini.fallback_model' => 'gemini-fallback']);
+
+    Http::fake([
+        '*/models/gemini-test-flash:generateContent' => Http::response(['error' => ['message' => 'high demand']], 503),
+        '*/models/gemini-fallback:generateContent' => geminiCards([['front' => 'From fallback', 'back' => 'A']]),
+    ]);
+
+    generator($this->deck)
+        ->set('upload', notesFile())
+        ->call('generate')
+        ->assertSet('errorMessage', null)
+        ->assertSet('cards.0.front', 'From fallback');
+
+    Http::assertSentCount(3); // main model twice, then the fallback once
+});
+
+test('an overloaded attempt does not count toward the daily limit, other failures do', function () {
+    Http::fake(['*' => Http::response(['error' => ['message' => 'high demand']], 503)]);
+    generator($this->deck)->set('upload', notesFile())->call('generate');
+
+    expect(app(GenerationLimiter::class)->remaining($this->user))->toBe(10);
+});
+
+test('a connection failure shows a friendly message', function () {
+    Http::fake(fn () => throw new ConnectionException('timed out'));
+
+    generator($this->deck)
+        ->set('upload', notesFile())
+        ->call('generate')
+        ->assertSee('The AI service could not process this file right now.');
+});
+
+test('each user can generate 10 times a day, then gets a friendly message without calling the API', function () {
+    Http::fake(['*' => geminiCards([['front' => 'Q', 'back' => 'A']])]);
+
+    $component = generator($this->deck);
+
+    foreach (range(1, 10) as $_) {
+        $component->set('upload', notesFile())->call('generate')->assertSet('errorMessage', null)->call('startOver');
+    }
+
+    $component->set('upload', notesFile())
+        ->call('generate')
+        ->assertSet('cards', [])
+        ->assertSee('You have used all 10 AI generations for today.');
+
+    Http::assertSentCount(10);
+    expect(app(GenerationLimiter::class)->remaining($this->user))->toBe(0);
+});
+
+test('the daily limit is per user', function () {
+    $limiter = app(GenerationLimiter::class);
+    foreach (range(1, 10) as $_) {
+        $limiter->hit($this->user);
+    }
+
+    $other = User::factory()->create();
+
+    expect($limiter->tooMany($this->user))->toBeTrue()
+        ->and($limiter->tooMany($other))->toBeFalse()
+        ->and($limiter->remaining($other))->toBe(10);
+});
+
+test('failed API calls still count towards the daily limit', function () {
+    Http::fake(['*' => Http::response([], 500)]);
+
+    generator($this->deck)->set('upload', notesFile())->call('generate');
+
+    expect(app(GenerationLimiter::class)->remaining($this->user))->toBe(9);
+});
+
+test('upload form validation', function (array $data, array $errors) {
+    generator($this->deck)
+        ->set($data)
+        ->call('generate')
+        ->assertHasErrors($errors);
+
+    Http::assertNothingSent();
+})->with([
+    'no file' => [['count' => 10], ['upload' => 'required']],
+    'too many cards' => [['upload' => UploadedFile::fake()->createWithContent('a.txt', 'x'), 'count' => 31], ['count' => 'between']],
+    'too few cards' => [['upload' => UploadedFile::fake()->createWithContent('a.txt', 'x'), 'count' => 4], ['count' => 'between']],
+    'bad style' => [['upload' => UploadedFile::fake()->createWithContent('a.txt', 'x'), 'style' => 'essay'], ['style']],
+    'wrong file type' => [['upload' => UploadedFile::fake()->create('virus.exe', 10)], ['upload' => 'extensions']],
+    'file too big' => [['upload' => UploadedFile::fake()->create('big.pdf', 10241, 'application/pdf')], ['upload' => 'max']],
+    'new deck without a title' => [['upload' => UploadedFile::fake()->createWithContent('a.txt', 'x'), 'target' => 'new'], ['newDeckTitle' => 'required']],
+]);
+
+test('a renamed file whose contents do not match its type is rejected before calling the API', function () {
+    generator($this->deck)
+        ->set('upload', UploadedFile::fake()->createWithContent('notes.pdf', 'this is not a pdf'))
+        ->call('generate')
+        ->assertSee('We could not read that file.');
+
+    Http::assertNothingSent();
+});
+
+test('a friendly message is shown when no API key is configured', function () {
+    config(['services.gemini.key' => null]);
+
+    $this->get(route('decks.generate', $this->deck))
+        ->assertOk()
+        ->assertSee('AI generation is not set up');
+
+    generator($this->deck)->set('upload', notesFile())->call('generate');
+    Http::assertNothingSent();
+});
+
+describe('authorization', function () {
+    beforeEach(function () {
+        $this->intruder = User::factory()->create();
+    });
+
+    test('only the deck owner can open the generator for a deck', function () {
+        $this->actingAs($this->intruder)
+            ->get(route('decks.generate', $this->deck))
+            ->assertForbidden();
+
+        Livewire::actingAs($this->intruder)
+            ->test('pages::decks.generate', ['deck' => $this->deck])
+            ->assertForbidden();
+    });
+
+    test('a user cannot target another user\'s deck when generating', function () {
+        Http::fake(['*' => geminiCards([['front' => 'Q', 'back' => 'A']])]);
+        $mine = Deck::factory()->for($this->intruder)->create();
+
+        Livewire::actingAs($this->intruder)
+            ->test('pages::decks.generate', ['deck' => $mine])
+            ->set('upload', notesFile())
+            ->set('targetDeckId', $this->deck->id) // someone else's deck
+            ->call('generate')
+            ->assertHasErrors(['targetDeckId' => 'exists']);
+
+        Http::assertNothingSent();
+    });
+
+    test('a user cannot save generated cards into another user\'s deck', function () {
+        Http::fake(['*' => geminiCards([['front' => 'Q', 'back' => 'A']])]);
+        $mine = Deck::factory()->for($this->intruder)->create();
+
+        Livewire::actingAs($this->intruder)
+            ->test('pages::decks.generate', ['deck' => $mine])
+            ->set('upload', notesFile())
+            ->call('generate')
+            ->set('targetDeckId', $this->deck->id)
+            ->call('save')
+            ->assertHasErrors(['targetDeckId' => 'exists']);
+
+        expect($this->deck->cards()->count())->toBe(0);
+    });
+});

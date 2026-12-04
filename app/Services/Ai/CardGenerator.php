@@ -1,0 +1,24 @@
+<?php
+
+namespace App\Services\Ai;
+
+use Illuminate\Http\UploadedFile;
+
+/**
+ * Turns an uploaded study file into flashcards. Implementations talk to one AI
+ * provider (see GeminiCardGenerator); bind another one in AppServiceProvider to swap.
+ */
+interface CardGenerator
+{
+    /**
+     * @return list<array{front: string, back: string}>
+     *
+     * @throws CardGenerationException with a message that is safe to show to the user
+     */
+    public function generate(UploadedFile $file, GenerationOptions $options): array;
+
+    /**
+     * Whether the provider is configured (e.g. an API key is set).
+     */
+    public function isAvailable(): bool;
+}

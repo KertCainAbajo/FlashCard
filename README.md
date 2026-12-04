@@ -1,1 +1,102 @@
-# FlashCard
+# Flashcards
+
+A flashcard study app built with Laravel 13, Livewire 4 (official Livewire starter kit), Flux UI, Alpine.js, Tailwind CSS 4 and SQLite. Tests use Pest.
+
+## Requirements
+
+- PHP 8.3+ with the `pdo_sqlite` extension
+- Composer
+- Node.js 22+ and npm
+
+## Setup
+
+```bash
+composer install
+cp .env.example .env          # Windows PowerShell: Copy-Item .env.example .env
+php artisan key:generate
+php artisan migrate:fresh --seed
+npm install
+npm run build
+```
+
+The SQLite database file is `database/database.sqlite`. It is created automatically by `migrate` if it is missing.
+
+## Running the app
+
+```bash
+composer run dev
+```
+
+This starts the Laravel server, the queue worker, the log viewer and the Vite dev server together. Open http://localhost:8000.
+
+To run without Vite hot reload, use `npm run build` once and then `php artisan serve`.
+
+## Demo login
+
+`php artisan migrate:fresh --seed` creates a demo account with three decks of 10 cards each (Spanish Basics, World Capitals, Laravel Fundamentals):
+
+| Email              | Password   |
+|--------------------|------------|
+| `demo@example.com` | `password` |
+
+For local development only. Never run the seeder against a production database.
+
+## AI card generator (optional)
+
+On a deck page, **Generate with AI** turns an uploaded PDF, photo (JPG/PNG/WEBP), TXT or DOCX file (max 10 MB) into flashcards using Google Gemini. You review and edit the cards before anything is saved.
+
+1. Create a free API key at https://aistudio.google.com/apikey.
+2. Put it in `.env` (never commit it):
+   ```
+   GEMINI_API_KEY=your-key-here
+   GEMINI_MODEL=            # empty = gemini-3.8-flash
+   ```
+3. Run `php artisan config:clear`.
+
+Each user can run 10 generations per day.
+
+If Google's model is overloaded (HTTP 503 "high demand", common at busy times), the app retries once and then switches to `GEMINI_FALLBACK_MODEL` (default `gemini-3.6-flash`). If both are overloaded, the user sees a message and the attempt does not count toward their daily limit.
+
+**Local upload limit:** PHP's default `upload_max_filesize` is 2 MB, so files larger than that fail to upload. To allow 10 MB files, set these in your `php.ini` (find it with `php --ini`) and restart the server:
+```
+upload_max_filesize = 12M
+post_max_size = 16M
+```
+
+Files are sent to Google to generate the cards and are deleted from the server immediately afterwards. On the free tier Google may use the content to improve its products, so the upload form warns users not to upload private or sensitive documents.
+
+## Tests
+
+```bash
+php artisan test          # Pest test suite
+composer test             # Pint style check + PHPStan + the test suite (what CI runs)
+```
+
+## Features (Phase 1)
+
+- Register / log in / log out, plus profile, password and two-factor settings (from the starter kit)
+- Dashboard listing your decks with card counts; create, edit and delete decks (delete asks for confirmation)
+- Deck page with inline add / edit / delete of cards
+- Study mode at `/decks/{deck}/study` with spaced repetition (simplified SM-2):
+  - a session contains every due card plus up to 20 new cards
+  - click the card or press <kbd>Space</kbd> to flip it, then rate it **Again / Hard / Good / Easy** (keys <kbd>1</kbd>–<kbd>4</kbd>)
+  - "Again" cards come back later in the same session
+  - an end-of-session summary shows cards reviewed, the count per rating and the next due date
+- Dashboard shows "X due" / "Y new" per deck and a **Study now** button
+- Users can only see and change their own decks (`App\Policies\DeckPolicy`)
+
+The scheduling rules live in `app/Services/SpacedRepetition.php`; the session queue in `app/Services/StudySession.php`.
+In the demo data, *World Capitals* has some review history, so it starts with cards due.
+
+## Project layout
+
+| Path | What it is |
+|------|------------|
+| `app/Models/{Deck,Card,Review}.php` | Eloquent models |
+| `app/Policies/DeckPolicy.php` | Ownership rules for decks and their cards |
+| `app/Livewire/Forms/{DeckForm,CardForm}.php` | Validation rules and save logic for the forms |
+| `resources/views/pages/⚡dashboard.blade.php` | Deck list (dashboard) |
+| `resources/views/pages/decks/⚡*.blade.php` | Deck create / edit / show / study page components |
+| `routes/web.php` | Routes; deck routes use route model binding plus `can:` middleware |
+| `database/seeders/DatabaseSeeder.php` | Demo user and decks |
+| `tests/Feature/Decks/` | Feature tests for decks, cards, authorization and study |
