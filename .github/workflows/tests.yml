@@ -86,7 +86,15 @@ jobs:
           persist-credentials: false
 
       - name: Build the image
-        run: docker build -t acadecards .
+        run: |
+          set +e
+          docker build --progress=plain -t acadecards . 2>&1 | tee build.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            # Show the end of the log as an error note on the run (readable without signing in).
+            echo "::error title=Docker build failed::$(tail -n 60 build.log | awk '{gsub(/%/,"%25"); printf "%s%%0A", $0}')"
+          fi
+          exit $status
 
       - name: Start it and check the site answers
         run: |
@@ -110,4 +118,9 @@ jobs:
 
       - name: Show the app's logs
         if: always()
-        run: docker logs app || true
+        run: |
+          docker logs app > app.log 2>&1 || true
+          cat app.log
+          if [ "${{ job.status }}" != "success" ] && [ -s app.log ]; then
+            echo "::error title=App logs::$(tail -n 40 app.log | awk '{gsub(/%/,"%25"); printf "%s%%0A", $0}')"
+          fi

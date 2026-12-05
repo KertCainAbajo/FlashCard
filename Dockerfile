@@ -7,7 +7,7 @@ FROM php:8.4-apache AS base
 
 # pdo_pgsql: Supabase (Postgres). gd: shrinking photos before sending them to Gemini.
 # intl, zip, bcmath: Laravel and the DOCX reader. opcache: speed.
-COPY --from=mlocati/php-extension-installer:2 /usr/bin/install-php-extensions /usr/local/bin/
+COPY --from=mlocati/php-extension-installer /usr/bin/install-php-extensions /usr/local/bin/
 RUN install-php-extensions pdo_pgsql gd intl zip bcmath opcache
 
 ENV APACHE_DOCUMENT_ROOT=/var/www/html/public
