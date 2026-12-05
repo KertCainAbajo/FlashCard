@@ -1,7 +1,12 @@
 <?php
 
 use App\Models\User;
+use Illuminate\Contracts\Debug\ExceptionHandler;
+use Illuminate\Cookie\CookieValuePrefix;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
+use Illuminate\Session\TokenMismatchException;
+use Illuminate\Support\Facades\Auth;
 use Laravel\Socialite\Facades\Socialite;
 use Laravel\Socialite\Two\User as GoogleUser;
 
@@ -208,4 +213,77 @@ test('users can logout', function () {
     $response->assertRedirect(route('home'));
 
     $this->assertGuest();
+});
+
+test('signing in with Google keeps the user signed in with a long-lived remember cookie', function () {
+    fakeGoogleUser();
+
+    $response = $this->get(route('auth.google.callback'));
+
+    $recaller = Auth::guard('web')->getRecallerName();
+    $response->assertCookie($recaller);
+
+    $cookie = collect($response->headers->getCookies())->first(fn ($c) => $c->getName() === $recaller);
+    expect($cookie->getExpiresTime())->toBeGreaterThan(now()->addYear()->getTimestamp())
+        ->and(User::sole()->remember_token)->not->toBeEmpty();
+});
+
+test('after the session ends, the remember cookie alone signs the user back in', function () {
+    fakeGoogleUser();
+    $recaller = Auth::guard('web')->getRecallerName();
+    $cookie = collect($this->get(route('auth.google.callback'))->headers->getCookies())
+        ->first(fn ($c) => $c->getName() === $recaller);
+
+    // A new visit: no session, only the remember cookie the browser kept.
+    Auth::forgetGuards();
+    $this->flushSession();
+
+    $value = CookieValuePrefix::remove(decrypt($cookie->getValue(), false));
+
+    $this->withCookie($recaller, $value)
+        ->get(route('dashboard'))
+        ->assertOk();
+
+    $this->assertAuthenticatedAs(User::sole());
+});
+
+test('logging out signs out only this device, other devices stay signed in', function () {
+    $user = User::factory()->create(['remember_token' => 'token-on-my-other-devices']);
+
+    $this->actingAs($user)->post(route('logout'))->assertRedirect(route('home'));
+
+    $this->assertGuest();
+    expect($user->fresh()->remember_token)->toBe('token-on-my-other-devices');
+});
+
+test('logging out from a page left open too long still logs out instead of "Page expired"', function () {
+    $user = User::factory()->create();
+    $this->actingAs($user);
+
+    $request = Request::create(route('logout'), 'POST');
+    $request->setRouteResolver(fn () => app('router')->getRoutes()->match($request));
+    $request->setLaravelSession(app('session')->driver());
+    app()->instance('request', $request);
+
+    $response = app(ExceptionHandler::class)->render($request, new TokenMismatchException);
+
+    expect($response->getStatusCode())->toBe(302)
+        ->and($response->headers->get('Location'))->toBe(url('/'));
+    $this->assertGuest();
+});
+
+test('other stale form posts go back to a fresh page instead of "Page expired"', function () {
+    $request = Request::create(route('dashboard'), 'POST', server: ['HTTP_REFERER' => route('dashboard')]);
+    $request->setLaravelSession(app('session')->driver());
+
+    $response = app(ExceptionHandler::class)->render($request, new TokenMismatchException);
+
+    expect($response->getStatusCode())->toBe(302);
+});
+
+test('a Google account without a password can never be signed into with a password', function () {
+    $user = User::factory()->create(['password' => null]);
+
+    expect(Auth::validate(['email' => $user->email, 'password' => '']))->toBeFalse()
+        ->and(Auth::validate(['email' => $user->email, 'password' => 'anything']))->toBeFalse();
 });

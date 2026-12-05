@@ -167,3 +167,29 @@ test('the app calls decks "reviewers" in the interface', function () {
         ->assertDontSee('My decks')
         ->assertDontSee('New deck');
 });
+
+test('the new reviewer page has a live preview, title ideas and the next steps', function () {
+    $this->actingAs(User::factory()->create());
+
+    $this->get(route('decks.create'))
+        ->assertOk()
+        ->assertSeeHtml('data-test="deck-preview"')
+        ->assertSeeHtml('data-test="title-suggestions"')
+        ->assertSee('Spanish vocabulary')
+        ->assertSeeHtml('data-test="next-steps"')
+        ->assertSeeInOrder(['Name it', 'Add cards', 'Study']);
+});
+
+test('the edit page previews the reviewer without the new-reviewer extras', function () {
+    $user = User::factory()->create();
+    $deck = Deck::factory()->for($user)->create(['title' => 'Chemistry']);
+    Card::factory()->count(2)->for($deck)->create();
+
+    $this->actingAs($user)->get(route('decks.edit', $deck))
+        ->assertOk()
+        ->assertSee('Edit Reviewer')
+        ->assertSeeHtml('data-test="deck-preview"')
+        ->assertSee('2 cards')
+        ->assertDontSeeHtml('data-test="title-suggestions"')
+        ->assertDontSeeHtml('data-test="next-steps"');
+});

@@ -327,7 +327,9 @@ new class extends Component {
                 </div>
             </dl>
 
-            @php($results = $this->results)
+            @php
+                $results = $this->results;
+            @endphp
 
             @if ($results['missed'] !== [] || $results['right'] !== [])
                 {{-- Card-by-card results: what was missed (with the answer) and what was right --}}

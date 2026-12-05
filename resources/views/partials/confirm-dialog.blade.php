@@ -3,9 +3,9 @@
 
     Ask from any button inside a Livewire component:
         x-on:click="$dispatch('confirm-action', {
-            title: 'Delete this card forever?',
+            title: 'Delete this card permanently?',
             message: 'This cannot be undone.',
-            confirm: 'Delete forever',      // the red button's label
+            confirm: 'Delete permanently',  // the red button's label
             icon: 'trash',                  // trash | undo (optional)
             run: () => $wire.deleteCardForever(12),
         })"

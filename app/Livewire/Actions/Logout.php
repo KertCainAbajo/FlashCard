@@ -10,11 +10,15 @@ use Livewire\Features\SupportRedirects\Redirector;
 class Logout
 {
     /**
-     * Log the current user out of the application.
+     * Log the user out of this device only.
+     *
+     * Users stay signed in until they log out (the "remember me" cookie set at sign-in).
+     * Like Facebook, logging out on one device keeps their other devices signed in:
+     * logout() would reset the remember token and sign every device out.
      */
     public function __invoke(): Redirector|RedirectResponse
     {
-        Auth::guard('web')->logout();
+        Auth::guard('web')->logoutCurrentDevice();
 
         Session::invalidate();
         Session::regenerateToken();

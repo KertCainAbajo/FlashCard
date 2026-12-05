@@ -96,7 +96,7 @@ composer test             # Pint style check + PHPStan + the test suite (what CI
   - an end-of-session summary shows cards reviewed, the count per rating and the next due date
 - Dashboard shows "X due" / "Y new" per deck and a **Study now** button
 - Users can only see and change their own decks (`App\Policies\DeckPolicy`)
-- **Trash**: deleting a deck or card moves it to the Trash (soft delete) instead of removing it. On the Trash page you can restore items or delete them forever, one by one or all at once (`App\Services\Trash`)
+- **Trash**: deleting a deck or card moves it to the Trash (soft delete) instead of removing it. On the Trash page you can restore items or delete them permanently, one by one or all at once (`App\Services\Trash`)
 
 The scheduling rules live in `app/Services/SpacedRepetition.php`; the session queue in `app/Services/StudySession.php`.
 In the demo data, *World Capitals* has some review history, so it starts with cards due.

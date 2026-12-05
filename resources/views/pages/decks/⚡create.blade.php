@@ -27,14 +27,17 @@ new #[Title('New Reviewer')] class extends Component {
     }
 }; ?>
 
-<div class="mx-auto w-full max-w-xl">
+<div class="mx-auto w-full max-w-5xl">
     <flux:breadcrumbs class="mb-4">
         <flux:breadcrumbs.item :href="route('dashboard')" wire:navigate>{{ __('My Reviewers') }}</flux:breadcrumbs.item>
         <flux:breadcrumbs.item>{{ __('New Reviewer') }}</flux:breadcrumbs.item>
     </flux:breadcrumbs>
 
-    <flux:heading size="xl" level="1">{{ __('New Reviewer') }}</flux:heading>
-    <flux:subheading>{{ __('Give your reviewer a name. You can add cards next.') }}</flux:subheading>
+    <div class="mb-8">
+        <p class="text-xs font-semibold tracking-[0.18em] text-brand-500 uppercase dark:text-brand-300">{{ __('Step 1 of 3') }}</p>
+        <h1 class="mt-2 font-serif text-4xl font-medium tracking-tight text-zinc-900 dark:text-white">{{ __('New Reviewer') }}</h1>
+        <p class="mt-1 text-zinc-500 dark:text-zinc-400">{{ __('Give your reviewer a name. You can add cards next.') }}</p>
+    </div>
 
     @include('pages.decks.partials.form', ['submitLabel' => __('Create Reviewer')])
 </div>

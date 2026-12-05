@@ -34,7 +34,7 @@ test('no page uses the browser\'s plain confirm box any more', function () {
         ->assertSee('Move this card to the trash?');
 
     $this->get(route('trash'))
-        ->assertSee('Delete this reviewer forever?');
+        ->assertSee('Delete this reviewer permanently?');
 });
 
 test('confirm pop-ups share the alert panel look', function () {

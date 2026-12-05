@@ -1,10 +1,13 @@
 <?php
 
 use App\Http\Middleware\SecurityHeaders;
+use App\Livewire\Actions\Logout;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Session\TokenMismatchException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -21,4 +24,21 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        // A page left open after its session ended has an old CSRF token. Users stay signed in
+        // (the remember cookie), so instead of a "Page expired" error: finish a log out
+        // anyway, and send other form posts back to a fresh copy of the page.
+        // (Livewire requests get the same treatment in resources/js/app.js.)
+        // Laravel has already turned the TokenMismatchException into a 419 HttpException here.
+        $exceptions->render(function (HttpException $e, Request $request) {
+            if (! $e->getPrevious() instanceof TokenMismatchException || $request->hasHeader('X-Livewire') || $request->expectsJson()) {
+                return null;
+            }
+
+            if ($request->routeIs('logout')) {
+                return app(Logout::class)();
+            }
+
+            return redirect()->back();
+        });
     })->create();

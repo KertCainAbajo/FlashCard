@@ -514,7 +514,9 @@ new class extends Component {
         {{-- Preview of a picked file --}}
         <flux:modal name="file-preview" class="w-full md:max-w-4xl" wire:close="closePreview">
             @if ($file = $this->previewFile)
-                @php($kind = UploadPreviews::kind($file))
+                @php
+                    $kind = UploadPreviews::kind($file);
+                @endphp
                 <div class="space-y-4" data-test="file-preview">
                     <div class="pe-8">
                         <flux:heading size="lg" class="truncate">{{ $file->getClientOriginalName() }}</flux:heading>
@@ -579,7 +581,9 @@ new class extends Component {
                 @if ($uploads !== [])
                     <ul class="mt-3 divide-y divide-zinc-200 rounded-xl border border-zinc-200 dark:divide-zinc-700 dark:border-zinc-700" data-test="upload-list">
                         @foreach ($uploads as $index => $file)
-                            @php($kind = UploadPreviews::kind($file))
+                            @php
+                                $kind = UploadPreviews::kind($file);
+                            @endphp
                             <li wire:key="upload-{{ $file->getFilename() }}" class="flex items-center gap-1 p-2 ps-2">
                                 {{-- Clicking the thumbnail or the name opens the preview. --}}
                                 <button

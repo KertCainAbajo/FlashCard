@@ -158,7 +158,7 @@ test('delete all empties the trash forever without touching active items or othe
     $others->delete();
 
     trashPage()
-        ->assertSee('2 items will be deleted forever')
+        ->assertSee('2 items will be deleted permanently')
         ->call('emptyTrash')
         ->assertHasNoErrors()
         ->assertSee('The trash is empty');
@@ -255,4 +255,41 @@ test('uploads still work after a deck was restored (sanity)', function () {
     Livewire::test('pages::decks.generate', ['deck' => $deck])
         ->set('newUploads', [UploadedFile::fake()->createWithContent('a.txt', 'x')])
         ->assertCount('uploads', 1);
+});
+
+test('the delete-forever confirmation survives a reviewer title with quotes', function () {
+    $deck = Deck::factory()->for($this->user)->create(['title' => 'The "Big" Exam']);
+    $deck->delete();
+
+    $dom = new DOMDocument;
+    @$dom->loadHTML('<?xml encoding="utf-8"?>'.trashPage()->html());
+    $button = (new DOMXPath($dom))->query('//*[@data-test="delete-deck-forever-'.$deck->id.'"]')->item(0);
+
+    // A raw double quote in the message used to end the x-on:click attribute early, so the dialog never opened.
+    expect($button)->not->toBeNull()
+        ->and($button->getAttribute('x-on:click'))
+        ->toContain('and its cards will be gone for good')
+        ->toContain('$wire.deleteDeckForever('.$deck->id.')');
+});
+
+test('the filter appears only when the trash holds both reviewers and cards', function () {
+    $deck = Deck::factory()->for($this->user)->create();
+    $deck->delete();
+
+    trashPage()->assertDontSeeHtml('data-test="trash-filter"')->assertSee('1 item');
+
+    $keep = Deck::factory()->for($this->user)->create();
+    Card::factory()->for($keep)->create()->delete();
+
+    trashPage()
+        ->assertSeeHtml('data-test="trash-filter"')
+        ->assertSee('2 items')
+        ->assertSee(['1 reviewer', '1 card']);
+});
+
+test('the empty trash links back to My Reviewers', function () {
+    trashPage()
+        ->assertSeeHtml('data-test="trash-empty"')
+        ->assertSee('Back to My Reviewers')
+        ->assertSee(route('dashboard'));
 });

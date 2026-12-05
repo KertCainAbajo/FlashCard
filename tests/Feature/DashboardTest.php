@@ -61,3 +61,43 @@ test('there is no up next banner when everything is caught up', function () {
         ->assertDontSee('data-test="up-next"', escape: false)
         ->assertSee('Nothing is due right now');
 });
+
+test('an empty reviewer asks for cards instead of saying it is caught up', function () {
+    $user = User::factory()->create();
+    Deck::factory()->for($user)->create(['title' => 'Chemistry']);
+
+    $this->actingAs($user)->get(route('dashboard'))
+        ->assertSeeHtml('data-test="deck-empty"')
+        ->assertSeeHtml('data-test="add-cards"')
+        ->assertDontSee('All caught up');
+});
+
+test('this week shows the answers of the last 7 days', function () {
+    $user = User::factory()->create();
+    $card = Card::factory()->for(Deck::factory()->for($user))->create();
+    foreach ([0, 0, 3, 9] as $daysAgo) {
+        Review::create(['card_id' => $card->id, 'user_id' => $user->id, 'rating' => 3, 'reviewed_at' => now()->subDays($daysAgo)]);
+    }
+
+    $this->actingAs($user)->get(route('dashboard'))
+        ->assertSeeHtml('data-test="this-week"')
+        ->assertSee('3 answers this week'); // the review 9 days ago is not counted
+});
+
+test('reviewers can be sorted by name or by what is due', function () {
+    $user = User::factory()->create();
+    $zoology = Deck::factory()->for($user)->create(['title' => 'Zoology', 'created_at' => now()->subDay()]);
+    Card::factory()->count(3)->for($zoology)->create();
+    Deck::factory()->for($user)->create(['title' => 'Algebra', 'created_at' => now()]);
+
+    $this->actingAs($user);
+
+    Livewire\Livewire::test('pages::dashboard')
+        ->assertSeeInOrder(['Algebra', 'Zoology'])
+        ->set('sort', 'due')
+        ->assertSeeInOrder(['Zoology', 'Algebra'])
+        ->set('sort', 'name')
+        ->assertSeeInOrder(['Algebra', 'Zoology'])
+        ->set('sort', 'nonsense')
+        ->assertSet('sort', 'recent');
+});

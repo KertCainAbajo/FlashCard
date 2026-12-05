@@ -407,3 +407,29 @@ document.addEventListener('click', (event) => {
         reminder.hidden = true;
     }
 });
+
+/*
+ * Stay signed in: a page left open after its session ended (error 419) reloads quietly
+ * instead of asking "This page has expired". The "remember me" cookie from sign-in
+ * signs the user back in on the reload. Ordinary form posts are handled in bootstrap/app.php.
+ * If a reload just happened and it still fails (cookies blocked?), Livewire's own prompt shows.
+ */
+document.addEventListener('livewire:init', () => {
+    window.Livewire.interceptRequest(({ onError }) => {
+        onError(({ response, preventDefault }) => {
+            if (response?.status !== 419) {
+                return;
+            }
+
+            const last = Number(sessionStorage.getItem('acadecards:expired-reload') || 0);
+
+            if (Date.now() - last < 15000) {
+                return;
+            }
+
+            preventDefault();
+            sessionStorage.setItem('acadecards:expired-reload', String(Date.now()));
+            window.location.reload();
+        });
+    });
+});

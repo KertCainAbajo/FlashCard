@@ -41,7 +41,7 @@
     <h2>{{ __('4. How long we keep it') }}</h2>
     <ul>
         <li>{{ __('Uploaded files are deleted from our server right after your cards are generated. Files you upload but never generate from are deleted automatically within about a day.') }}</li>
-        <li>{{ __('Items you delete go to the Trash, where they stay until you restore them or delete them forever.') }}</li>
+        <li>{{ __('Items you delete go to the Trash, where they stay until you restore them or delete them permanently.') }}</li>
         <li>{{ __('Everything else is kept while your account exists. When you delete your account (Settings, then Delete account), your profile, reviewers, cards, Trash and study history are permanently deleted.') }}</li>
     </ul>
 

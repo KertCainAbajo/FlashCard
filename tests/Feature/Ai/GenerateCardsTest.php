@@ -281,6 +281,7 @@ test('large photos are shrunk before sending', function () {
     ob_start();
     imagepng($image);
     $png = (string) ob_get_clean();
+    unset($image); // free the ~24 MB bitmap before the app makes its own copy to shrink
 
     Http::fake(['*' => geminiCards([['front' => 'Q', 'back' => 'A']])]);
 

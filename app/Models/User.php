@@ -43,6 +43,16 @@ class User extends Authenticatable
     }
 
     /**
+     * Google accounts have no password (null). Laravel only accepts a "remember me" cookie
+     * when this is a string, so without this the cookie was ignored and users were signed
+     * out when their session ended. An empty string never matches any password.
+     */
+    public function getAuthPassword(): string
+    {
+        return $this->password ?? '';
+    }
+
+    /**
      * @return HasMany<Deck, $this>
      */
     public function decks(): HasMany

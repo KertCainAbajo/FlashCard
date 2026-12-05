@@ -317,15 +317,15 @@ new class extends Component {
                                         </div>
                                     </div>
 
-                                    <div class="flex shrink-0 flex-col items-end gap-2">
+                                    <div class="flex w-24 shrink-0 flex-col items-end gap-2 sm:w-36">
                                         {{-- Where the card is in the review schedule --}}
                                         @if ($card->isNew())
                                             <span class="rounded-full bg-brand-500/10 px-2 py-0.5 text-[11px] font-semibold text-brand-600 dark:bg-brand-500/15 dark:text-brand-300" data-test="card-status">{{ __('New') }}</span>
                                         @elseif ($isDue)
                                             <span class="rounded-full bg-amber-400/15 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300" data-test="card-status">{{ __('Due now') }}</span>
                                         @else
-                                            <span class="rounded-full bg-green-500/10 px-2 py-0.5 text-[11px] font-semibold text-green-700 dark:bg-green-500/15 dark:text-green-300" title="{{ $card->due_at->toDayDateTimeString() }}" data-test="card-status">
-                                                {{ __('Due :when', ['when' => $card->due_at->diffForHumans()]) }}
+                                            <span class="rounded-full bg-green-500/10 px-2 py-0.5 text-end text-[11px] font-semibold text-green-700 dark:bg-green-500/15 dark:text-green-300" title="{{ $card->due_at->toDayDateTimeString() }}" data-test="card-status">
+                                                {{ __('Due :when', ['when' => $card->due_at->diffForHumans(['options' => \Carbon\CarbonInterface::ROUND])]) }}
                                             </span>
                                         @endif
 
