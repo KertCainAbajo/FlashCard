@@ -39,7 +39,7 @@ class GeminiCardGenerator implements CardGenerator
     private const MIN_SECONDS_PER_TRY = 20;
 
     /**
-     * @param  array{key?: string|null, model?: string|null, fallback_model?: string|null, base_url?: string|null, timeout?: int|null, total_timeout?: int|null, max_request_mb?: int|null}  $config  config('services.gemini')
+     * @param  array{key?: string|null, model?: string|null, thinking_level?: string|null, fallback_model?: string|null, base_url?: string|null, timeout?: int|null, total_timeout?: int|null, max_request_mb?: int|null}  $config  config('services.gemini')
      */
     public function __construct(
         private readonly HttpFactory $http,
@@ -136,8 +136,23 @@ class GeminiCardGenerator implements CardGenerator
                 'responseSchema' => self::responseSchema(),
                 // Room for long card lists; Flash models allow up to 65,536 output tokens.
                 'maxOutputTokens' => self::MAX_OUTPUT_TOKENS,
-            ],
+            ] + $this->thinkingConfig(),
         ];
+    }
+
+    /**
+     * Gemini 3 models think before answering, by default at length. Flashcards only restate the
+     * files, so a low level is enough and makes long card lists finish minutes sooner (on
+     * production they otherwise ran past the time limit). GEMINI_THINKING_LEVEL= (empty) leaves
+     * the model's default, for models that do not accept a thinking level.
+     *
+     * @return array<string, mixed>
+     */
+    private function thinkingConfig(): array
+    {
+        $level = trim((string) ($this->config['thinking_level'] ?? ''));
+
+        return $level === '' ? [] : ['thinkingConfig' => ['thinkingLevel' => $level]];
     }
 
     /**

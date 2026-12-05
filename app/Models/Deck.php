@@ -28,6 +28,8 @@ use Illuminate\Support\Facades\DB;
  * @property-read int|null $cards_count
  * @property-read int|null $due_cards_count
  * @property-read int|null $new_cards_count
+ *
+ * @method static Builder<static> withStudyCounts(?CarbonInterface $now = null) the #[Scope] below, for editors that cannot see scopes
  */
 #[Fillable(['title', 'description', 'is_public'])]
 class Deck extends Model

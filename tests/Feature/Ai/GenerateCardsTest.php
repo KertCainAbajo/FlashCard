@@ -11,6 +11,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
 use Livewire\Features\SupportTesting\Testable;
@@ -176,6 +177,23 @@ test('the request uses structured output, the configured model and the API key h
             && str_contains($parts[1]['text'], '"A) "')
             && str_contains($request['systemInstruction']['parts'][0]['text'], 'Use ONLY facts');
     });
+});
+
+test('the request asks for a low thinking level by default, so long card lists finish in time', function () {
+    Http::fake(['*' => geminiCards([['front' => 'Q', 'back' => 'A']])]);
+
+    generator($this->deck)->set('uploads', [notesFile()])->call('generate');
+
+    Http::assertSent(fn (Request $request) => $request['generationConfig']['thinkingConfig'] === ['thinkingLevel' => 'low']);
+});
+
+test('an empty thinking level leaves the model default', function () {
+    config(['services.gemini.thinking_level' => '']);
+    Http::fake(['*' => geminiCards([['front' => 'Q', 'back' => 'A']])]);
+
+    generator($this->deck)->set('uploads', [notesFile()])->call('generate');
+
+    Http::assertSent(fn (Request $request) => ! array_key_exists('thinkingConfig', $request['generationConfig']));
 });
 
 test('PDFs and images are sent inline as base64 with their MIME type', function (string $name, string $contents, string $mime) {
@@ -720,7 +738,7 @@ test('files cannot be viewed by another user, or after they are removed or used'
 });
 
 test('guests cannot use the preview route', function () {
-    auth()->logout();
+    Auth::logout();
 
     $this->get(route('ai-uploads.preview', 'anything.bin'))->assertRedirect(route('login'));
 });

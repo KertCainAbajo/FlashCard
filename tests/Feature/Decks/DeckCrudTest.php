@@ -4,6 +4,7 @@ use App\Models\Card;
 use App\Models\Deck;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 
@@ -15,7 +16,7 @@ beforeEach(function () {
 });
 
 test('guests are redirected to login from deck pages', function () {
-    auth()->logout();
+    Auth::logout();
     $deck = Deck::factory()->create();
 
     $this->get(route('decks.create'))->assertRedirect(route('login'));

@@ -42,6 +42,9 @@ return [
         'model' => env('GEMINI_MODEL') ?: 'gemini-3.8-flash',
         // Used when the main model stays overloaded (HTTP 503). Set to the same value as model to disable.
         'fallback_model' => env('GEMINI_FALLBACK_MODEL') ?: 'gemini-3.6-flash',
+        // How long the model thinks before writing (minimal, low, medium, high). Low keeps long card
+        // lists fast. Set GEMINI_THINKING_LEVEL to empty ("") for a model that rejects this setting.
+        'thinking_level' => env('GEMINI_THINKING_LEVEL', 'low'),
         'base_url' => 'https://generativelanguage.googleapis.com/v1beta',
         // Seconds for one request (large card lists take minutes to write)...
         'timeout' => (int) (env('GEMINI_TIMEOUT') ?: 240),

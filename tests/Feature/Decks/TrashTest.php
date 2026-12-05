@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\Trash;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Auth;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
@@ -31,7 +32,7 @@ test('the trash page loads, shows an empty state, and is linked from the sidebar
 });
 
 test('guests cannot open the trash', function () {
-    auth()->logout();
+    Auth::logout();
 
     $this->get(route('trash'))->assertRedirect(route('login'));
 });
@@ -263,6 +264,7 @@ test('the delete-forever confirmation survives a reviewer title with quotes', fu
 
     $dom = new DOMDocument;
     @$dom->loadHTML('<?xml encoding="utf-8"?>'.trashPage()->html());
+    /** @var DOMElement|null $button */
     $button = (new DOMXPath($dom))->query('//*[@data-test="delete-deck-forever-'.$deck->id.'"]')->item(0);
 
     // A raw double quote in the message used to end the x-on:click attribute early, so the dialog never opened.
