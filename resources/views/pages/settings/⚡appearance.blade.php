@@ -18,5 +18,7 @@ new #[Title('Appearance settings')] class extends Component {
             <flux:radio value="dark" icon="moon">{{ __('Dark') }}</flux:radio>
             <flux:radio value="system" icon="computer-desktop">{{ __('System') }}</flux:radio>
         </flux:radio.group>
+
+        @include('partials.eye-comfort-settings')
     </x-pages::settings.layout>
 </section>

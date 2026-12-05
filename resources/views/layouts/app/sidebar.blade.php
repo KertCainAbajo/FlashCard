@@ -4,6 +4,7 @@
         @include('partials.head')
     </head>
     <body class="min-h-screen bg-white dark:bg-zinc-800">
+        <a href="#main-content" class="sr-only rounded-md bg-white px-4 py-2 text-sm font-medium text-zinc-900 shadow focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50">{{ __('Skip to main content') }}</a>
         <flux:sidebar sticky collapsible="mobile" class="border-e border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900">
             <flux:sidebar.header>
                 <x-app-logo :sidebar="true" href="{{ route('dashboard') }}" wire:navigate />
@@ -25,6 +26,12 @@
             </flux:sidebar.nav>
 
             <flux:spacer />
+
+            <p class="px-2 text-xs text-zinc-500 dark:text-zinc-400">
+                <a href="{{ route('privacy') }}" class="hover:underline">{{ __('Privacy') }}</a>
+                <span class="mx-1" aria-hidden="true">&middot;</span>
+                <a href="{{ route('terms') }}" class="hover:underline">{{ __('Terms') }}</a>
+            </p>
 
             <x-desktop-user-menu class="hidden lg:block" :name="auth()->user()->name" />
         </flux:sidebar>

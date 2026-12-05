@@ -13,7 +13,24 @@ return [
     |
     */
 
-    'name' => env('APP_NAME', 'Laravel'),
+    'name' => env('APP_NAME', 'ACADECARDS'),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Operator and contact details
+    |--------------------------------------------------------------------------
+    |
+    | Shown on the Privacy Policy and Terms of Use pages. Set them in .env
+    | before going live: who runs the site and where users can reach you
+    | about their data (required by the Data Privacy Act of 2012).
+    |
+    */
+
+    'operator' => env('APP_OPERATOR', 'The ACADECARDS team'),
+
+    'contact_email' => env('APP_CONTACT_EMAIL'),
+
+    'legal_updated' => env('APP_LEGAL_UPDATED', '2026-12-05'),
 
     /*
     |--------------------------------------------------------------------------

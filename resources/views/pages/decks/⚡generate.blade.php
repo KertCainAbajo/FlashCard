@@ -666,7 +666,8 @@ new class extends Component {
 
             <flux:callout variant="secondary" icon="shield-exclamation">
                 <flux:callout.text>
-                    {{ __("Don't upload private or sensitive documents. Files are sent to Google's Gemini AI to create the cards and are deleted from our server right after.") }}
+                    {{ __("Only upload files you have the right to use, and don't upload private or sensitive documents. Files are sent to Google's Gemini AI to create the cards and are deleted from our server right after. AI can make mistakes, so check the cards before saving.") }}
+                    <flux:link :href="route('privacy')" target="_blank">{{ __('Privacy Policy') }}</flux:link>
                 </flux:callout.text>
             </flux:callout>
 

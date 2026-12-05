@@ -109,6 +109,8 @@ new class extends Component {
 @endphp
 
 <div class="mx-auto flex w-full max-w-2xl flex-col gap-6">
+    @include('partials.break-reminder')
+
     <div class="flex items-center justify-between gap-4">
         <flux:button variant="ghost" size="sm" icon="arrow-left" :href="route('decks.show', $deck)" wire:navigate>
             <span class="max-w-48 truncate sm:max-w-xs">{{ $deck->title }}</span>

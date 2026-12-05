@@ -54,6 +54,32 @@
                 viewable
             />
 
+            <!-- Consent (Terms of Use and Privacy Policy) -->
+            <div>
+                <div class="flex items-start gap-3">
+                    <input
+                        id="terms"
+                        name="terms"
+                        type="checkbox"
+                        value="1"
+                        required
+                        @checked(old('terms'))
+                        @if ($errors->has('terms')) aria-invalid="true" aria-describedby="terms-error" @endif
+                        class="mt-0.5 size-4 shrink-0 rounded border-zinc-300 accent-[#c93277] dark:border-zinc-600"
+                        data-test="terms-checkbox"
+                    />
+                    <label for="terms" class="text-sm leading-snug text-zinc-600 dark:text-zinc-300">
+                        {{ __('I agree to the') }}
+                        <flux:link :href="route('terms')" target="_blank">{{ __('Terms of Use') }}</flux:link>
+                        {{ __('and the') }}
+                        <flux:link :href="route('privacy')" target="_blank">{{ __('Privacy Policy') }}</flux:link>{{ __(', including how my data is processed.') }}
+                    </label>
+                </div>
+                @error('terms')
+                    <p id="terms-error" class="mt-2 text-sm font-medium text-red-500 dark:text-red-400">{{ $message }}</p>
+                @enderror
+            </div>
+
             <div class="flex items-center justify-end">
                 <flux:button type="submit" variant="primary" class="w-full" data-test="register-user-button">
                     {{ __('Create account') }}
@@ -65,5 +91,7 @@
             <span>{{ __('Already have an account?') }}</span>
             <flux:link :href="route('login')" wire:navigate>{{ __('Log in') }}</flux:link>
         </div>
+
+        @include('partials.legal-links')
     </div>
 </x-layouts::auth>

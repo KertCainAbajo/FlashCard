@@ -1,6 +1,6 @@
-# Flashcards
+# ACADECARDS
 
-A flashcard study app built with Laravel 13, Livewire 4 (official Livewire starter kit), Flux UI, Alpine.js, Tailwind CSS 4 and SQLite. Tests use Pest.
+ACADECARDS is a flashcard study app built with Laravel 13, Livewire 4 (official Livewire starter kit), Flux UI, Alpine.js, Tailwind CSS 4 and SQLite. Tests use Pest.
 
 ## Requirements
 
@@ -103,3 +103,26 @@ In the demo data, *World Capitals* has some review history, so it starts with ca
 | `routes/web.php` | Routes; deck routes use route model binding plus `can:` middleware |
 | `database/seeders/DatabaseSeeder.php` | Demo user and decks |
 | `tests/Feature/Decks/` | Feature tests for decks, cards, authorization and study |
+
+## Privacy, terms and security
+
+- **Privacy Policy** (`/privacy`) and **Terms of Use** (`/terms`), written for this app and the Philippine Data Privacy Act of 2012. They list only what the app really collects, its only cookies (session, `XSRF-TOKEN`, "Remember me") and the one third party that receives data (Google Gemini, only when the AI generator is used). Update them whenever that changes.
+- Before going live, set who runs the site and a contact email in `.env`; they appear on both pages:
+  ```
+  APP_OPERATOR="Your name or organization"
+  APP_CONTACT_EMAIL=privacy@your-domain
+  APP_LEGAL_UPDATED=2026-12-05   # change when you edit the policies
+  ```
+- Sign-up requires ticking "I agree to the Terms of Use and the Privacy Policy" (checked on the server too).
+- Every page sends basic security headers (`App\Http\Middleware\SecurityHeaders`): no framing by other sites, no content sniffing, a strict referrer policy and camera/microphone/location turned off.
+- No analytics or tracking is used, so no cookie banner is needed. If you ever add analytics, add a consent banner and update the Privacy Policy first.
+- The policies are a solid starting point, not legal advice: have them checked before a large public launch.
+
+## Eye comfort (for long study sessions)
+
+Settings → Appearance → **Eye comfort** (saved per device in `localStorage`, applied before the page paints by `partials/head.blade.php`; logic in `resources/js/app.js`):
+
+- **Warm screen tint**: a soft amber overlay that cuts blue light (like night mode).
+- **Calm mode**: turns off all animations and click effects (also automatic when the device asks for reduced motion).
+- **Text size**: Normal / Large / Larger (scales the whole interface).
+- **Break reminders** (on by default, every 20/25/30/45 minutes): on the study page, a reminder to follow the 20-20-20 rule, with a 20-second "Rest my eyes" countdown. Only time with a study page open and visible counts.

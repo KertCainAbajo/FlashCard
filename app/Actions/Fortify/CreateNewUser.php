@@ -22,6 +22,10 @@ class CreateNewUser implements CreatesNewUsers
         Validator::make($input, [
             ...$this->profileRules(),
             'password' => $this->passwordRules(),
+            // Consent to the Terms of Use and Privacy Policy (Data Privacy Act): the box must be ticked.
+            'terms' => ['accepted'],
+        ], [
+            'terms.accepted' => __('Please agree to the Terms of Use and Privacy Policy to create an account.'),
         ])->validate();
 
         return User::create([

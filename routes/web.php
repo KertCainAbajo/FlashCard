@@ -1,9 +1,12 @@
 <?php
 
 use App\Http\Controllers\AiUploadPreviewController;
+use App\Http\Controllers\LegalPageController;
 use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'welcome')->name('home');
+Route::get('privacy', [LegalPageController::class, 'privacy'])->name('privacy');
+Route::get('terms', [LegalPageController::class, 'terms'])->name('terms');
 
 Route::middleware(['auth', 'verified'])->group(function () {
     // The dashboard is the deck list.

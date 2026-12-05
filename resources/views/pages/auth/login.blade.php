@@ -54,5 +54,7 @@
             <span>{{ __('Don\'t have an account?') }}</span>
             <flux:link :href="route('register')" wire:navigate>{{ __('Sign up') }}</flux:link>
         </div>
+
+        @include('partials.legal-links')
     </div>
 </x-layouts::auth>

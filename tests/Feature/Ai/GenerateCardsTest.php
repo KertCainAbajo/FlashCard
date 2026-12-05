@@ -69,7 +69,9 @@ test('the generate page loads for the deck owner with the privacy note', functio
     $this->get(route('decks.generate', $this->deck))
         ->assertOk()
         ->assertSee('Generate cards with AI')
-        ->assertSee("Don't upload private or sensitive documents.")
+        ->assertSee("Only upload files you have the right to use, and don't upload private or sensitive documents.")
+        ->assertSee('AI can make mistakes, so check the cards before saving.')
+        ->assertSee(route('privacy'))
         ->assertSee('10 AI generations left today.');
 });
 
