@@ -58,7 +58,7 @@ new #[Title('Dashboard')] class extends Component {
     }
 
     /**
-     * Step 2: delete the deck (its cards and reviews cascade).
+     * Step 2: move the deck (with its cards) to the Trash. It can be restored from there.
      */
     public function deleteDeck(): void
     {
@@ -71,7 +71,7 @@ new #[Title('Dashboard')] class extends Component {
         unset($this->decks, $this->deletingDeck);
 
         Flux::modal('confirm-deck-deletion')->close();
-        Flux::toast(variant: 'success', text: __('Deck deleted.'));
+        Flux::toast(variant: 'success', text: __('Reviewer moved to the trash.'));
     }
 
     private function findOwnDeck(int $deckId): Deck
@@ -83,22 +83,22 @@ new #[Title('Dashboard')] class extends Component {
 <div class="flex w-full flex-1 flex-col gap-6">
     <div class="flex flex-wrap items-center justify-between gap-4">
         <div>
-            <flux:heading size="xl" level="1">{{ __('My decks') }}</flux:heading>
-            <flux:subheading>{{ __('Create decks of flashcards and study them.') }}</flux:subheading>
+            <flux:heading size="xl" level="1">{{ __('My Reviewers') }}</flux:heading>
+            <flux:subheading>{{ __('Create reviewers with flashcards and study them.') }}</flux:subheading>
         </div>
 
         <flux:button variant="primary" icon="plus" :href="route('decks.create')" wire:navigate data-test="new-deck-button">
-            {{ __('New deck') }}
+            {{ __('New Reviewer') }}
         </flux:button>
     </div>
 
     @if ($this->decks->isEmpty())
         <div class="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-zinc-300 px-6 py-16 text-center dark:border-zinc-600">
             <flux:icon.rectangle-stack class="size-10 text-zinc-400" />
-            <flux:heading size="lg">{{ __('No decks yet') }}</flux:heading>
-            <flux:text>{{ __('Create your first deck to start adding flashcards.') }}</flux:text>
+            <flux:heading size="lg">{{ __('No reviewers yet') }}</flux:heading>
+            <flux:text>{{ __('Create your first reviewer to start adding flashcards.') }}</flux:text>
             <flux:button variant="primary" icon="plus" :href="route('decks.create')" wire:navigate class="mt-2">
-                {{ __('Create a deck') }}
+                {{ __('Create a reviewer') }}
             </flux:button>
         </div>
     @else
@@ -157,10 +157,10 @@ new #[Title('Dashboard')] class extends Component {
     <flux:modal name="confirm-deck-deletion" class="max-w-lg">
         <div class="space-y-6">
             <div>
-                <flux:heading size="lg">{{ __('Delete this deck?') }}</flux:heading>
+                <flux:heading size="lg">{{ __('Move this reviewer to the trash?') }}</flux:heading>
                 <flux:subheading>
                     @if ($this->deletingDeck)
-                        {{ __('":title" and all :count of its cards will be permanently deleted. This cannot be undone.', ['title' => $this->deletingDeck->title, 'count' => $this->deletingDeck->cards_count]) }}
+                        {{ trans_choice('":title" and its :count card will be moved to the trash. You can restore it from the Trash page.|":title" and its :count cards will be moved to the trash. You can restore them from the Trash page.', $this->deletingDeck->cards_count, ['title' => $this->deletingDeck->title]) }}
                     @endif
                 </flux:subheading>
             </div>
@@ -170,8 +170,8 @@ new #[Title('Dashboard')] class extends Component {
                     <flux:button variant="filled">{{ __('Cancel') }}</flux:button>
                 </flux:modal.close>
 
-                <flux:button variant="danger" wire:click="deleteDeck" data-test="confirm-delete-deck-button">
-                    {{ __('Delete deck') }}
+                <flux:button variant="danger" icon="trash" wire:click="deleteDeck" data-test="confirm-delete-deck-button">
+                    {{ __('Move to trash') }}
                 </flux:button>
             </div>
         </div>

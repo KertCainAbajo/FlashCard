@@ -309,7 +309,7 @@ new class extends Component {
     {
         return [
             'target' => ['required', Rule::in(['existing', 'new'])],
-            'targetDeckId' => ['exclude_unless:target,existing', 'required', 'integer', Rule::exists('decks', 'id')->where('user_id', Auth::id())],
+            'targetDeckId' => ['exclude_unless:target,existing', 'required', 'integer', Rule::exists('decks', 'id')->where('user_id', Auth::id())->whereNull('deleted_at')],
             'newDeckTitle' => ['exclude_unless:target,new', 'required', 'string', 'max:100'],
         ];
     }
@@ -330,8 +330,8 @@ new class extends Component {
             ...$names,
             'count' => __('number of cards'),
             'style' => __('question style'),
-            'targetDeckId' => __('deck'),
-            'newDeckTitle' => __('new deck title'),
+            'targetDeckId' => __('reviewer'),
+            'newDeckTitle' => __('new reviewer title'),
             'cards.*.front' => __('front'),
             'cards.*.back' => __('back'),
         ];
@@ -463,7 +463,7 @@ new class extends Component {
 
         $added = $target->addCards($cards);
 
-        Flux::toast(variant: 'success', text: trans_choice(':count card added to ":deck".|:count cards added to ":deck".', $added, ['deck' => $target->title]));
+        Flux::toast(variant: 'success', text: trans_choice(':count card added to ":reviewer".|:count cards added to ":reviewer".', $added, ['deck' => $target->title]));
 
         $this->redirectRoute('decks.show', $target, navigate: true);
     }
@@ -491,7 +491,7 @@ new class extends Component {
 <div class="mx-auto flex w-full max-w-3xl flex-col gap-6">
     <div>
         <flux:breadcrumbs class="mb-4">
-            <flux:breadcrumbs.item :href="route('dashboard')" wire:navigate>{{ __('My decks') }}</flux:breadcrumbs.item>
+            <flux:breadcrumbs.item :href="route('dashboard')" wire:navigate>{{ __('My Reviewers') }}</flux:breadcrumbs.item>
             <flux:breadcrumbs.item :href="route('decks.show', $deck)" wire:navigate>{{ $deck->title }}</flux:breadcrumbs.item>
             <flux:breadcrumbs.item>{{ __('Generate with AI') }}</flux:breadcrumbs.item>
         </flux:breadcrumbs>
@@ -646,18 +646,18 @@ new class extends Component {
             </div>
 
             <flux:radio.group wire:model.live="target" :label="__('Add the cards to')">
-                <flux:radio value="existing" :label="__('An existing deck')" />
-                <flux:radio value="new" :label="__('A new deck')" />
+                <flux:radio value="existing" :label="__('An existing reviewer')" />
+                <flux:radio value="new" :label="__('A new reviewer')" />
             </flux:radio.group>
 
             @if ($target === 'existing')
-                <flux:select wire:model="targetDeckId" :label="__('Deck')">
+                <flux:select wire:model="targetDeckId" :label="__('Reviewer')">
                     @foreach ($this->decks as $option)
                         <flux:select.option :value="$option->id">{{ $option->title }}</flux:select.option>
                     @endforeach
                 </flux:select>
             @else
-                <flux:input wire:model="newDeckTitle" :label="__('New deck title')" maxlength="100" :placeholder="__('e.g. Biology chapter 3')" />
+                <flux:input wire:model="newDeckTitle" :label="__('New reviewer title')" maxlength="100" :placeholder="__('e.g. Biology chapter 3')" />
             @endif
 
             <flux:text size="sm">
@@ -725,23 +725,23 @@ new class extends Component {
 
         <div class="space-y-4 rounded-xl border border-zinc-200 p-4 sm:p-6 dark:border-zinc-700">
             <flux:radio.group wire:model.live="target" :label="__('Add the cards to')">
-                <flux:radio value="existing" :label="__('An existing deck')" />
-                <flux:radio value="new" :label="__('A new deck')" />
+                <flux:radio value="existing" :label="__('An existing reviewer')" />
+                <flux:radio value="new" :label="__('A new reviewer')" />
             </flux:radio.group>
 
             @if ($target === 'existing')
-                <flux:select wire:model="targetDeckId" :label="__('Deck')">
+                <flux:select wire:model="targetDeckId" :label="__('Reviewer')">
                     @foreach ($this->decks as $option)
                         <flux:select.option :value="$option->id">{{ $option->title }}</flux:select.option>
                     @endforeach
                 </flux:select>
             @else
-                <flux:input wire:model="newDeckTitle" :label="__('New deck title')" maxlength="100" />
+                <flux:input wire:model="newDeckTitle" :label="__('New reviewer title')" maxlength="100" />
             @endif
 
             <div class="flex justify-end">
                 <flux:button variant="primary" icon="plus" wire:click="save" :disabled="$this->selectedCount === 0" data-test="save-generated-button">
-                    {{ trans_choice('Add :count card to deck|Add :count cards to deck', $this->selectedCount) }}
+                    {{ trans_choice('Add :count card to reviewer|Add :count cards to reviewer', $this->selectedCount) }}
                 </flux:button>
             </div>
         </div>

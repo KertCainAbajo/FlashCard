@@ -13,10 +13,13 @@
             <flux:sidebar.nav>
                 <flux:sidebar.group :heading="__('Study')" class="grid">
                     <flux:sidebar.item icon="rectangle-stack" :href="route('dashboard')" :current="request()->routeIs('dashboard', 'decks.show', 'decks.edit', 'decks.study')" wire:navigate>
-                        {{ __('My decks') }}
+                        {{ __('My Reviewers') }}
                     </flux:sidebar.item>
                     <flux:sidebar.item icon="plus" :href="route('decks.create')" :current="request()->routeIs('decks.create')" wire:navigate>
-                        {{ __('New deck') }}
+                        {{ __('New Reviewer') }}
+                    </flux:sidebar.item>
+                    <flux:sidebar.item icon="trash" :href="route('trash')" :current="request()->routeIs('trash')" wire:navigate data-test="sidebar-trash">
+                        {{ __('Trash') }}
                     </flux:sidebar.item>
                 </flux:sidebar.group>
             </flux:sidebar.nav>

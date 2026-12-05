@@ -51,6 +51,22 @@ class DeckPolicy
         return $this->owns($user, $deck);
     }
 
+    /**
+     * Determine whether the user can restore the deck from the Trash.
+     */
+    public function restore(User $user, Deck $deck): bool
+    {
+        return $this->owns($user, $deck);
+    }
+
+    /**
+     * Determine whether the user can delete the deck forever (from the Trash).
+     */
+    public function forceDelete(User $user, Deck $deck): bool
+    {
+        return $this->owns($user, $deck);
+    }
+
     private function owns(User $user, Deck $deck): bool
     {
         return $user->id === $deck->user_id;

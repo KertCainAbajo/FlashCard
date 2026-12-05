@@ -93,7 +93,7 @@ new class extends Component {
 
         unset($this->cards);
 
-        Flux::toast(text: __('Card deleted.'));
+        Flux::toast(text: __('Card moved to the trash.'));
     }
 
     /**
@@ -114,7 +114,7 @@ new class extends Component {
 <div class="flex w-full flex-col gap-6">
     <div>
         <flux:breadcrumbs class="mb-4">
-            <flux:breadcrumbs.item :href="route('dashboard')" wire:navigate>{{ __('My decks') }}</flux:breadcrumbs.item>
+            <flux:breadcrumbs.item :href="route('dashboard')" wire:navigate>{{ __('My Reviewers') }}</flux:breadcrumbs.item>
             <flux:breadcrumbs.item>{{ $deck->title }}</flux:breadcrumbs.item>
         </flux:breadcrumbs>
 
@@ -128,7 +128,7 @@ new class extends Component {
 
             <div class="flex flex-wrap gap-2">
                 <flux:button icon="pencil-square" :href="route('decks.edit', $deck)" wire:navigate>
-                    {{ __('Edit deck') }}
+                    {{ __('Edit Reviewer') }}
                 </flux:button>
                 <flux:button icon="sparkles" :href="route('decks.generate', $deck)" wire:navigate data-test="generate-with-ai-button">
                     {{ __('Generate with AI') }}
@@ -164,7 +164,7 @@ new class extends Component {
 
         @if ($this->cards->isEmpty())
             <div class="rounded-xl border border-dashed border-zinc-300 px-6 py-10 text-center dark:border-zinc-600">
-                <flux:text>{{ __('This deck has no cards yet. Use the form above to add your first one.') }}</flux:text>
+                <flux:text>{{ __('This reviewer has no cards yet. Use the form above to add your first one.') }}</flux:text>
             </div>
         @else
             <ul class="space-y-3">
@@ -201,7 +201,7 @@ new class extends Component {
                                         variant="ghost"
                                         icon="trash"
                                         wire:click="deleteCard({{ $card->id }})"
-                                        wire:confirm="{{ __('Delete this card? This cannot be undone.') }}"
+                                        wire:confirm="{{ __('Move this card to the trash? You can restore it from the Trash page.') }}"
                                         :aria-label="__('Delete card')"
                                     />
                                 </div>

@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -22,6 +23,7 @@ use Illuminate\Support\Facades\DB;
  * @property bool $is_public
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
+ * @property CarbonImmutable|null $deleted_at set while the deck is in the Trash
  * @property-read User $user
  * @property-read int|null $cards_count
  * @property-read int|null $due_cards_count
@@ -32,6 +34,9 @@ class Deck extends Model
 {
     /** @use HasFactory<DeckFactory> */
     use HasFactory;
+
+    // Deleting moves the deck to the Trash (deleted_at); see App\Services\Trash.
+    use SoftDeletes;
 
     /**
      * Most new (never-reviewed) cards introduced in one study session.

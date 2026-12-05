@@ -142,11 +142,11 @@ new class extends Component {
                         {{ __('No cards are due right now.') }}
                     @endif
                 </flux:text>
-                <flux:button variant="primary" :href="route('dashboard')" wire:navigate class="mt-2">{{ __('Back to my decks') }}</flux:button>
+                <flux:button variant="primary" :href="route('dashboard')" wire:navigate class="mt-2">{{ __('Back to My Reviewers') }}</flux:button>
             @else
                 <flux:icon.rectangle-stack class="size-10 text-zinc-400" />
                 <flux:heading size="lg">{{ __('Nothing to study yet') }}</flux:heading>
-                <flux:text>{{ __('This deck has no cards. Add a few and come back!') }}</flux:text>
+                <flux:text>{{ __('This reviewer has no cards. Add a few and come back!') }}</flux:text>
                 <flux:button variant="primary" icon="plus" :href="route('decks.show', $deck)" wire:navigate class="mt-2">
                     {{ __('Add cards') }}
                 </flux:button>
@@ -189,7 +189,7 @@ new class extends Component {
                 @if ($this->newCardsWaiting > 0)
                     <flux:button icon="arrow-path" wire:click="restart">{{ __('Study more') }}</flux:button>
                 @endif
-                <flux:button variant="primary" :href="route('dashboard')" wire:navigate>{{ __('Back to my decks') }}</flux:button>
+                <flux:button variant="primary" :href="route('dashboard')" wire:navigate>{{ __('Back to My Reviewers') }}</flux:button>
             </div>
         </div>
     @else

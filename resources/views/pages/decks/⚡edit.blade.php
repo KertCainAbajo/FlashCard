@@ -26,7 +26,7 @@ new class extends Component {
 
         $this->form->update($this->deck);
 
-        Flux::toast(variant: 'success', text: __('Deck updated.'));
+        Flux::toast(variant: 'success', text: __('Reviewer updated.'));
 
         $this->redirectRoute('decks.show', $this->deck, navigate: true);
     }
@@ -39,12 +39,12 @@ new class extends Component {
 
 <div class="mx-auto w-full max-w-xl">
     <flux:breadcrumbs class="mb-4">
-        <flux:breadcrumbs.item :href="route('dashboard')" wire:navigate>{{ __('My decks') }}</flux:breadcrumbs.item>
+        <flux:breadcrumbs.item :href="route('dashboard')" wire:navigate>{{ __('My Reviewers') }}</flux:breadcrumbs.item>
         <flux:breadcrumbs.item :href="route('decks.show', $deck)" wire:navigate>{{ $deck->title }}</flux:breadcrumbs.item>
         <flux:breadcrumbs.item>{{ __('Edit') }}</flux:breadcrumbs.item>
     </flux:breadcrumbs>
 
-    <flux:heading size="xl" level="1">{{ __('Edit deck') }}</flux:heading>
+    <flux:heading size="xl" level="1">{{ __('Edit Reviewer') }}</flux:heading>
 
     @include('pages.decks.partials.form', ['submitLabel' => __('Save changes'), 'cancelUrl' => route('decks.show', $deck)])
 </div>

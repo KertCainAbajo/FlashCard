@@ -29,6 +29,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware('can:update,deck')
         ->name('decks.generate');
 
+    // Deleted decks and cards: restore them or delete them forever.
+    Route::livewire('trash', 'pages::trash')->name('trash');
+
     // Preview of a file picked on the generate form (only the user's own, see UploadPreviews).
     Route::get('ai-uploads/{filename}', AiUploadPreviewController::class)
         ->where('filename', '[A-Za-z0-9._+=-]+') // Livewire temp names: random + base64 of the original name

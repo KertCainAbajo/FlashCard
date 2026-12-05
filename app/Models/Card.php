@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * @property int $id
@@ -24,6 +25,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property CarbonImmutable|null $due_at null means the card is new (never reviewed)
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
+ * @property CarbonImmutable|null $deleted_at set while the card is in the Trash
  * @property-read Deck $deck
  */
 #[Fillable(['front', 'back'])]
@@ -31,6 +33,9 @@ class Card extends Model
 {
     /** @use HasFactory<CardFactory> */
     use HasFactory;
+
+    // Deleting moves the card to the Trash (deleted_at); see App\Services\Trash.
+    use SoftDeletes;
 
     /**
      * Default values for a brand-new card (mirrors the column defaults).

@@ -16,7 +16,7 @@
         :badge="__('Optional')"
         rows="3"
         maxlength="500"
-        :placeholder="__('What is this deck about?')"
+        :placeholder="__('What is this reviewer about?')"
     />
 
     <div class="flex items-center gap-2">

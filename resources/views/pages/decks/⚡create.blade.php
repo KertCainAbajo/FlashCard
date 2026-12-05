@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
-new #[Title('New deck')] class extends Component {
+new #[Title('New Reviewer')] class extends Component {
     public DeckForm $form;
 
     public function mount(): void
@@ -21,7 +21,7 @@ new #[Title('New deck')] class extends Component {
 
         $deck = $this->form->createFor(Auth::user());
 
-        Flux::toast(variant: 'success', text: __('Deck created. Now add some cards!'));
+        Flux::toast(variant: 'success', text: __('Reviewer created. Now add some cards!'));
 
         $this->redirectRoute('decks.show', $deck, navigate: true);
     }
@@ -29,12 +29,12 @@ new #[Title('New deck')] class extends Component {
 
 <div class="mx-auto w-full max-w-xl">
     <flux:breadcrumbs class="mb-4">
-        <flux:breadcrumbs.item :href="route('dashboard')" wire:navigate>{{ __('My decks') }}</flux:breadcrumbs.item>
-        <flux:breadcrumbs.item>{{ __('New deck') }}</flux:breadcrumbs.item>
+        <flux:breadcrumbs.item :href="route('dashboard')" wire:navigate>{{ __('My Reviewers') }}</flux:breadcrumbs.item>
+        <flux:breadcrumbs.item>{{ __('New Reviewer') }}</flux:breadcrumbs.item>
     </flux:breadcrumbs>
 
-    <flux:heading size="xl" level="1">{{ __('New deck') }}</flux:heading>
-    <flux:subheading>{{ __('Give your deck a name. You can add cards next.') }}</flux:subheading>
+    <flux:heading size="xl" level="1">{{ __('New Reviewer') }}</flux:heading>
+    <flux:subheading>{{ __('Give your reviewer a name. You can add cards next.') }}</flux:subheading>
 
-    @include('pages.decks.partials.form', ['submitLabel' => __('Create deck')])
+    @include('pages.decks.partials.form', ['submitLabel' => __('Create Reviewer')])
 </div>

@@ -38,7 +38,7 @@ test('dashboard lists only my decks with their card counts', function () {
 });
 
 test('dashboard shows an empty state when I have no decks', function () {
-    $this->get(route('dashboard'))->assertOk()->assertSee('No decks yet');
+    $this->get(route('dashboard'))->assertOk()->assertSee('No reviewers yet');
 });
 
 test('dashboard loads card counts without N+1 queries', function () {
@@ -52,7 +52,7 @@ test('dashboard loads card counts without N+1 queries', function () {
 });
 
 test('the create deck page is displayed', function () {
-    $this->get(route('decks.create'))->assertOk()->assertSee('New deck');
+    $this->get(route('decks.create'))->assertOk()->assertSee('New Reviewer');
 });
 
 test('a deck can be created', function () {
@@ -143,15 +143,27 @@ test('deleting a deck asks for confirmation first', function () {
     expect(Deck::count())->toBe(1);
 });
 
-test('a deck and its cards can be deleted', function () {
+test('deleting a deck moves it to the trash with its cards', function () {
     $deck = Deck::factory()->for($this->user)->has(Card::factory()->count(2))->create();
 
     Livewire::test('pages::dashboard')
         ->call('confirmDelete', $deck->id)
+        ->assertSee('will be moved to the trash')
         ->call('deleteDeck')
         ->assertHasNoErrors()
-        ->assertSet('deletingDeckId', null);
+        ->assertSet('deletingDeckId', null)
+        ->assertDontSee($deck->title);
 
+    $this->assertSoftDeleted($deck);
     expect(Deck::count())->toBe(0)
-        ->and(Card::count())->toBe(0);
+        ->and(Card::count())->toBe(2) // the cards stay with the deck in the trash
+        ->and(Deck::withTrashed()->count())->toBe(1);
+});
+
+test('the app calls decks "reviewers" in the interface', function () {
+    $this->get(route('dashboard'))
+        ->assertSee('My Reviewers')
+        ->assertSee('New Reviewer')
+        ->assertDontSee('My decks')
+        ->assertDontSee('New deck');
 });

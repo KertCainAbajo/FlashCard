@@ -28,7 +28,7 @@ test('the deck page shows its cards', function () {
 test('the deck page has an empty state', function () {
     $this->get(route('decks.show', $this->deck))
         ->assertOk()
-        ->assertSee('This deck has no cards yet');
+        ->assertSee('This reviewer has no cards yet');
 });
 
 test('a card can be added', function () {
@@ -110,7 +110,7 @@ test('editing can be cancelled', function () {
     expect($card->fresh()->front)->toBe('Japan');
 });
 
-test('a card can be deleted', function () {
+test('deleting a card moves it to the trash', function () {
     $card = Card::factory()->for($this->deck)->create();
     $other = Card::factory()->for($this->deck)->create();
 
@@ -118,6 +118,7 @@ test('a card can be deleted', function () {
         ->call('deleteCard', $card->id)
         ->assertHasNoErrors();
 
+    $this->assertSoftDeleted($card);
     expect(Card::pluck('id')->all())->toBe([$other->id]);
 });
 

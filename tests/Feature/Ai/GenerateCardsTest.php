@@ -94,7 +94,7 @@ test('generating shows cards for review and saves nothing until confirmed', func
         ->assertSee('Review your cards')
         ->assertSet('cards.0.front', 'Where does photosynthesis happen?') // textareas are filled by wire:model in the browser
         ->assertSet('cards.0.selected', true)
-        ->assertSee('Add 2 cards to deck');
+        ->assertSee('Add 2 cards to reviewer');
 
     expect(Card::count())->toBe(0);
 });
@@ -112,7 +112,7 @@ test('confirming adds only the ticked cards, with the user\'s edits, to the deck
         ->set('cards.0.back', 'A1 edited')
         ->set('cards.1.selected', false)
         ->call('removeCard', 2)
-        ->assertSee('Add 1 card to deck')
+        ->assertSee('Add 1 card to reviewer')
         ->call('save')
         ->assertHasNoErrors()
         ->assertRedirect(route('decks.show', $this->deck));

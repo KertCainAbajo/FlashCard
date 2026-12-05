@@ -10,7 +10,7 @@
 
                 <nav class="flex items-center gap-2">
                     @auth
-                        <flux:button size="sm" variant="primary" :href="route('dashboard')">{{ __('My decks') }}</flux:button>
+                        <flux:button size="sm" variant="primary" :href="route('dashboard')">{{ __('My Reviewers') }}</flux:button>
                     @else
                         <flux:button size="sm" variant="ghost" :href="route('login')">{{ __('Log in') }}</flux:button>
                         @if (Route::has('register'))
@@ -26,11 +26,11 @@
                     {{ __('Learn anything with flashcards') }}
                 </flux:heading>
                 <flux:text class="max-w-md text-base">
-                    {{ __('Build your own decks, flip through cards, and keep track of what you know.') }}
+                    {{ __('Build your own reviewers, flip through cards, and keep track of what you know.') }}
                 </flux:text>
                 <div class="flex flex-wrap justify-center gap-2">
                     @auth
-                        <flux:button variant="primary" :href="route('dashboard')">{{ __('Go to my decks') }}</flux:button>
+                        <flux:button variant="primary" :href="route('dashboard')">{{ __('Go to My Reviewers') }}</flux:button>
                     @else
                         @if (Route::has('register'))
                             <flux:button variant="primary" :href="route('register')">{{ __('Get started') }}</flux:button>
