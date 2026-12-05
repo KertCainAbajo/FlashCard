@@ -7,7 +7,7 @@ services:
     runtime: docker
     plan: free
     # US, not Singapore: Gemini refuses requests from Render's Singapore servers ("User location is not
-    # supported"). Create the Supabase project in West US (North California), next to Oregon.
+    # supported"). Create the Supabase project in West US (Oregon), us-west-2.
     region: oregon
     dockerfilePath: ./Dockerfile
     healthCheckPath: /up

@@ -1,7 +1,7 @@
 # Deploying ACADECARDS
 
 The site runs on **Render** (free plan, Docker) with a **Supabase** Postgres database, both in
-the **western US** (Render: Oregon, Supabase: West US). Not Singapore: Gemini refuses requests from
+the **western US** (Render: Oregon, Supabase: West US (Oregon)). Not Singapore: Gemini refuses requests from
 Render's Singapore servers ("User location is not supported for the API use"). Keep the site and the
 database in the same region, or every page gets slow. Google is used for sign-in and Gemini for AI cards.
 Nothing here costs money as long as you stay on the free plans and do not set up billing on the
@@ -17,7 +17,7 @@ Never put real keys or passwords in git. They go only in Render's environment va
 ## 1. Create the database (Supabase)
 
 1. Go to <https://supabase.com/dashboard> and click **New project**.
-2. Name: `acadecards`. **Region: West US (North California)** (under "Need a specific region?"). Not Singapore: see the top of this page.
+2. Name: `acadecards`. **Region: West US (Oregon)** (`us-west-2`, the same place as Render Oregon) (under "Need a specific region?"). Not Singapore: see the top of this page.
 3. Database password: click **Generate a password** or type one using **only letters and numbers**
    (symbols like `@ # /` would have to be encoded in the connection string). Save it somewhere safe.
 4. Wait until the project is ready, then click **Connect** at the top.
@@ -25,7 +25,7 @@ Never put real keys or passwords in git. They go only in Render's environment va
    "Transaction pooler"). Copy the URI. It looks like:
 
    ```
-   postgresql://postgres.abcdefghijkl:[YOUR-PASSWORD]@aws-0-us-west-1.pooler.supabase.com:5432/postgres
+   postgresql://postgres.abcdefghijkl:[YOUR-PASSWORD]@aws-0-us-west-2.pooler.supabase.com:5432/postgres
    ```
 
 6. Replace `[YOUR-PASSWORD]` (including the brackets) with your database password.
