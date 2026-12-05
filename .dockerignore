@@ -39,3 +39,6 @@ phpunit.xml
 phpstan.neon
 pint.json
 *.log
+
+# Private deploy notes with real secrets
+deploy-secrets.local.md

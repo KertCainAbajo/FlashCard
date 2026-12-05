@@ -10,7 +10,7 @@
         <title>@yield('title') - {{ config('app.name', 'ACADECARDS') }}</title>
         <link rel="icon" href="/favicon.ico" sizes="any">
         <style>
-            :root { color-scheme: light dark; }
+            :root { color-scheme: light; }
             body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #fff; color: #3f3f46;
                 font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; text-align: center; }
             main { max-width: 34rem; padding: 4rem 1.5rem; }
@@ -21,12 +21,6 @@
             a { display: inline-block; margin-top: 1.5rem; padding: .65rem 1.25rem; border-radius: 999px; background: #7f1d23; color: #fff;
                 text-decoration: none; font-size: 14px; font-weight: 600; }
             a:hover { background: #6b171c; }
-            @media (prefers-color-scheme: dark) {
-                body { background: #18181b; color: #d4d4d8; }
-                .brand, h1 { color: #fff; }
-                .code { color: #dca0a4; }
-                p { color: #a1a1aa; }
-            }
         </style>
     </head>
     <body>

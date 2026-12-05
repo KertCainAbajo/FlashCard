@@ -38,3 +38,6 @@ yarn-error.log
 /boost.json
 /opencode.json
 /opencode.jsonc
+
+# Private deploy notes with real secrets (never commit)
+/deploy-secrets.local.md

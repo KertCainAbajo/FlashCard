@@ -21,5 +21,17 @@
 
 @fonts
 
+{{-- First visit on this device: start in light mode instead of following the device's dark setting.
+     Runs once (marked by acadecards.theme-default), so a later choice of Dark or System in
+     Settings → Appearance is kept. Must run before @fluxAppearance, which reads flux.appearance. --}}
+<script @nonce>
+    try {
+        if (!localStorage.getItem('acadecards.theme-default')) {
+            if (!localStorage.getItem('flux.appearance')) localStorage.setItem('flux.appearance', 'light');
+            localStorage.setItem('acadecards.theme-default', '1');
+        }
+    } catch (e) {}
+</script>
+
 @vite(['resources/css/app.css', 'resources/js/app.js'])
 @fluxAppearance(['nonce' => \Illuminate\Support\Facades\Vite::cspNonce()])
