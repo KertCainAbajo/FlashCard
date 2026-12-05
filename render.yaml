@@ -6,7 +6,9 @@ services:
     name: acadecards
     runtime: docker
     plan: free
-    region: singapore # closest to the Philippines; create the Supabase project in Singapore too
+    # US, not Singapore: Gemini refuses requests from Render's Singapore servers ("User location is not
+    # supported"). Create the Supabase project in West US (North California), next to Oregon.
+    region: oregon
     dockerfilePath: ./Dockerfile
     healthCheckPath: /up
     autoDeploy: true # every push to main redeploys

@@ -1,7 +1,9 @@
 # Deploying ACADECARDS
 
 The site runs on **Render** (free plan, Docker) with a **Supabase** Postgres database, both in
-**Singapore** (closest to the Philippines). Google is used for sign-in and Gemini for AI cards.
+the **western US** (Render: Oregon, Supabase: West US). Not Singapore: Gemini refuses requests from
+Render's Singapore servers ("User location is not supported for the API use"). Keep the site and the
+database in the same region, or every page gets slow. Google is used for sign-in and Gemini for AI cards.
 Nothing here costs money as long as you stay on the free plans and do not set up billing on the
 Gemini key.
 
@@ -15,7 +17,7 @@ Never put real keys or passwords in git. They go only in Render's environment va
 ## 1. Create the database (Supabase)
 
 1. Go to <https://supabase.com/dashboard> and click **New project**.
-2. Name: `acadecards`. **Region: Southeast Asia (Singapore).**
+2. Name: `acadecards`. **Region: West US (North California)** (under "Need a specific region?"). Not Singapore: see the top of this page.
 3. Database password: click **Generate a password** or type one using **only letters and numbers**
    (symbols like `@ # /` would have to be encoded in the connection string). Save it somewhere safe.
 4. Wait until the project is ready, then click **Connect** at the top.
@@ -23,7 +25,7 @@ Never put real keys or passwords in git. They go only in Render's environment va
    "Transaction pooler"). Copy the URI. It looks like:
 
    ```
-   postgresql://postgres.abcdefghijkl:[YOUR-PASSWORD]@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres
+   postgresql://postgres.abcdefghijkl:[YOUR-PASSWORD]@aws-0-us-west-1.pooler.supabase.com:5432/postgres
    ```
 
 6. Replace `[YOUR-PASSWORD]` (including the brackets) with your database password.
@@ -132,9 +134,10 @@ Open the service in Render and check **Logs**.
 
 | What you see | Fix |
 |---|---|
-| "No application encryption key" | `APP_KEY` is missing or wrong (step 2) |
+| "No application encryption key" or "Unsupported cipher or incorrect key length" | `APP_KEY` is missing or wrong: paste the whole `base64:...` line from step 2, no quotes or spaces |
 | "could not translate host name" or "connection refused" | `DB_URL` is wrong: use the **Session pooler** URI and check the password |
 | "password authentication failed" | wrong database password in `DB_URL`, or it contains symbols (reset it in Supabase, letters and numbers only) |
 | Google says `redirect_uri_mismatch` | the redirect URI in Google Cloud must match `APP_URL` + `/auth/google/callback` exactly |
 | Google says "access blocked" or "app not verified" for other users | publish the consent screen (step 4) |
+| AI says "could not process this file", log shows `User location is not supported` | the site runs in a region Gemini blocks: use Render **Oregon** (a region cannot be changed, so delete the service and create the Blueprint again) |
 | Sign-in works but you are sent back to the login page | `APP_URL` must be the exact https address |
