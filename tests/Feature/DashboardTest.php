@@ -1,5 +1,8 @@
 <?php
 
+use App\Models\Card;
+use App\Models\Deck;
+use App\Models\Review;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
@@ -16,4 +19,45 @@ test('authenticated users can visit the dashboard', function () {
 
     $response = $this->get(route('dashboard'));
     $response->assertOk();
+});
+
+test('the dashboard greets the user by first name', function () {
+    $this->actingAs(User::factory()->create(['name' => 'MARIA CLARA SANTOS']))
+        ->get(route('dashboard'))
+        ->assertSee('Welcome back, Maria.');
+});
+
+test('the dashboard shows study stats, a streak and the reviewer to study next', function () {
+    $user = User::factory()->create();
+    $biology = Deck::factory()->for($user)->create(['title' => 'Biology 101']);
+    Card::factory()->count(5)->for($biology)->create();
+    $history = Deck::factory()->for($user)->create(['title' => 'History']);
+    Card::factory()->count(2)->for($history)->create();
+
+    // Reviews today and on the two days before: a 3-day streak.
+    $card = $biology->cards()->first();
+    foreach ([0, 1, 2] as $daysAgo) {
+        Review::create([
+            'card_id' => $card->id,
+            'user_id' => $user->id,
+            'rating' => 3,
+            'reviewed_at' => now()->subDays($daysAgo),
+        ]);
+    }
+
+    $this->actingAs($user)->get(route('dashboard'))
+        ->assertSeeInOrder(['data-test="stat-ready"', '7'], escape: false)
+        ->assertSeeInOrder(['data-test="stat-today"', '1'], escape: false)
+        ->assertSeeInOrder(['data-test="stat-streak"', '3'], escape: false)
+        ->assertSeeInOrder(['data-test="stat-cards"', '7'], escape: false)
+        ->assertSeeInOrder(['data-test="up-next"', 'Biology 101', 'Study now'], escape: false);
+});
+
+test('there is no up next banner when everything is caught up', function () {
+    $user = User::factory()->create();
+    Deck::factory()->for($user)->create();
+
+    $this->actingAs($user)->get(route('dashboard'))
+        ->assertDontSee('data-test="up-next"', escape: false)
+        ->assertSee('Nothing is due right now');
 });

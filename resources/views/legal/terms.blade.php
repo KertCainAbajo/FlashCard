@@ -1,7 +1,7 @@
 {{-- Terms of Use. Written for this app: a free flashcard service with user content and an optional AI generator. --}}
 <x-layouts::legal :title="__('Terms of Use')" :heading="__('Terms of Use')" :back-url="$backUrl ?? null">
     <p>
-        {{ __('These terms apply when you use ACADECARDS. By creating an account you agree to them and to our') }}
+        {{ __('These terms apply when you use ACADECARDS. By continuing with Google to create or use an account, you agree to them and to our') }}
         <a href="{{ route('privacy') }}">{{ __('Privacy Policy') }}</a>.
         {{ __('If you do not agree, please do not use the app.') }}
     </p>
@@ -11,7 +11,7 @@
 
     <h2>{{ __('2. Your account') }}</h2>
     <ul>
-        <li>{{ __('Give accurate details and keep your password secret. You are responsible for activity on your account.') }}</li>
+        <li>{{ __('You log in with your Google account. Keep it secure; you are responsible for activity on your ACADECARDS account.') }}</li>
         <li>{{ __('If you are under 18, you need permission from a parent or guardian to use ACADECARDS.') }}</li>
         <li>{{ __('You can delete your account at any time in Settings. This permanently deletes your reviewers and study history.') }}</li>
     </ul>

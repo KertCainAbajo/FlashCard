@@ -58,11 +58,11 @@ test('the welcome, login and app pages link to the legal pages', function () {
 });
 
 test('the back button returns to the page the user came from', function () {
-    $this->withHeader('referer', route('register'))
+    $this->withHeader('referer', route('login'))
         ->get(route('privacy'))
         ->assertOk()
         ->assertSee('data-test="legal-back"', escape: false)
-        ->assertSee('href="'.route('register').'"', escape: false);
+        ->assertSee('href="'.route('login').'"', escape: false);
 });
 
 test('the back button keeps the original page when switching between privacy and terms', function () {

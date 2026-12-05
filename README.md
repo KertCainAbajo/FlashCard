@@ -31,13 +31,23 @@ This starts the Laravel server, the queue worker, the log viewer and the Vite de
 
 To run without Vite hot reload, use `npm run build` once and then `php artisan serve`.
 
+## Sign in with Google
+
+The only way to log in is **Continue with Google**. There are no passwords. The first time someone continues with Google, their account is created automatically.
+
+1. In the [Google Cloud console](https://console.cloud.google.com/apis/credentials), create an **OAuth client ID** (application type: *Web application*).
+2. Under **Authorized redirect URIs**, add `APP_URL` followed by `/auth/google/callback`, for example `http://localhost:8000/auth/google/callback`. Add the production URL too when you deploy.
+3. Put the client ID and secret in `.env` (never commit the secret):
+   ```
+   GOOGLE_CLIENT_ID=...
+   GOOGLE_CLIENT_SECRET=...
+   ```
+
+While the OAuth consent screen is in *Testing* mode, only the Google accounts you add as test users can sign in.
+
 ## Demo login
 
-`php artisan migrate:fresh --seed` creates a demo account with three decks of 10 cards each (Spanish Basics, World Capitals, Laravel Fundamentals):
-
-| Email              | Password   |
-|--------------------|------------|
-| `demo@example.com` | `password` |
+`php artisan migrate:fresh --seed` creates a demo account with three decks of 10 cards each (Spanish Basics, World Capitals, Laravel Fundamentals). It belongs to the email in `DEMO_USER_EMAIL` (default `demo@example.com`). Set that to your own Google email before seeding, then **Continue with Google** with that account to open the demo.
 
 For local development only. Never run the seeder against a production database.
 
@@ -76,7 +86,7 @@ composer test             # Pint style check + PHPStan + the test suite (what CI
 
 ## Features (Phase 1)
 
-- Register / log in / log out, plus profile, password and two-factor settings (from the starter kit)
+- Log in with Google only (the first sign-in creates the account), log out, change your name, delete your account
 - Dashboard listing your decks with card counts; create, edit and delete decks (delete asks for confirmation)
 - Deck page with inline add / edit / delete of cards
 - Study mode at `/decks/{deck}/study` with spaced repetition (simplified SM-2):

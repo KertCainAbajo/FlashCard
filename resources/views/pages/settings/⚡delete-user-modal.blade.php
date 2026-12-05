@@ -1,23 +1,22 @@
 <?php
 
-use App\Concerns\PasswordValidationRules;
 use App\Livewire\Actions\Logout;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Component;
 
 new class extends Component {
-    use PasswordValidationRules;
-
-    public string $password = '';
+    /** The user types DELETE to confirm (there is no password: sign-in is with Google). */
+    public string $confirmation = '';
 
     /**
      * Delete the currently authenticated user.
      */
     public function deleteUser(Logout $logout): void
     {
-        $this->validate([
-            'password' => $this->currentPasswordRules(),
-        ]);
+        $this->validate(
+            ['confirmation' => ['required', 'in:DELETE']],
+            ['confirmation.required' => __('Type DELETE to confirm.'), 'confirmation.in' => __('Type DELETE to confirm.')],
+        );
 
         tap(Auth::user(), $logout(...))->delete();
 
@@ -31,11 +30,11 @@ new class extends Component {
             <flux:heading size="lg">{{ __('Are you sure you want to delete your account?') }}</flux:heading>
 
             <flux:subheading>
-                {{ __('Once your account is deleted, all of its resources and data will be permanently deleted. Please enter your password to confirm you would like to permanently delete your account.') }}
+                {{ __('Your reviewers, cards, Trash and study history will be permanently deleted. Type DELETE below to confirm.') }}
             </flux:subheading>
         </div>
 
-        <flux:input wire:model="password" :label="__('Password')" type="password" viewable />
+        <flux:input wire:model="confirmation" :label="__('Type DELETE to confirm')" autocomplete="off" data-test="delete-confirmation" />
 
         <div class="flex justify-end space-x-2 rtl:space-x-reverse">
             <flux:modal.close>

@@ -2,6 +2,7 @@
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Exceptions\PublicPropertyNotFoundException;
 use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
@@ -9,88 +10,54 @@ uses(RefreshDatabase::class);
 test('profile page is displayed', function () {
     $this->actingAs($user = User::factory()->create());
 
-    $this->get(route('profile.edit'))->assertOk();
+    $this->get(route('profile.edit'))
+        ->assertOk()
+        ->assertSee($user->email)
+        ->assertDontSee(route('profile.edit').'/security');
 });
 
-test('profile information can be updated', function () {
-    $user = User::factory()->create();
-
-    $this->actingAs($user);
-
-    $response = Livewire::test('pages::settings.profile')
-        ->set('name', 'Test User')
-        ->set('email', 'test@example.com')
-        ->call('updateProfileInformation');
-
-    $response->assertHasNoErrors();
-
-    $user->refresh();
-
-    expect($user->name)->toEqual('Test User');
-    expect($user->email)->toEqual('test@example.com');
-    expect($user->email_verified_at)->toBeNull();
-});
-
-test('email is stored in lowercase so the user can still log in', function () {
+test('the name can be updated', function () {
     $user = User::factory()->create();
 
     $this->actingAs($user);
 
     Livewire::test('pages::settings.profile')
         ->set('name', 'Test User')
-        ->set('email', 'Test@Example.com')
         ->call('updateProfileInformation')
         ->assertHasNoErrors();
 
-    expect($user->refresh()->email)->toEqual('test@example.com');
-
-    $this->post(route('logout'));
-
-    $this->post(route('login.store'), [
-        'email' => 'Test@Example.com',
-        'password' => 'password',
-    ]);
-
-    $this->assertAuthenticatedAs($user);
+    expect($user->refresh()->name)->toEqual('Test User');
 });
 
-test('email must be unique regardless of case', function () {
-    User::factory()->create(['email' => 'taken@example.com']);
-
+test('the name is required', function () {
     $this->actingAs(User::factory()->create());
 
     Livewire::test('pages::settings.profile')
-        ->set('name', 'Test User')
-        ->set('email', 'Taken@Example.com')
+        ->set('name', '')
         ->call('updateProfileInformation')
-        ->assertHasErrors(['email']);
+        ->assertHasErrors(['name' => 'required']);
 });
 
-test('email verification status is unchanged when email address is unchanged', function () {
-    $user = User::factory()->create();
+test('the email comes from Google and cannot be changed', function () {
+    $user = User::factory()->create(['email' => 'maria@gmail.com']);
 
     $this->actingAs($user);
 
-    $response = Livewire::test('pages::settings.profile')
-        ->set('name', 'Test User')
-        ->set('email', $user->email)
+    Livewire::test('pages::settings.profile')
+        ->set('email', 'other@example.com')
         ->call('updateProfileInformation');
 
-    $response->assertHasNoErrors();
+    expect($user->refresh()->email)->toBe('maria@gmail.com');
+})->throws(PublicPropertyNotFoundException::class);
 
-    expect($user->refresh()->email_verified_at)->not->toBeNull();
-});
-
-test('user can delete their account', function () {
+test('user can delete their account by typing DELETE', function () {
     $user = User::factory()->create();
 
     $this->actingAs($user);
 
-    $response = Livewire::test('pages::settings.delete-user-modal')
-        ->set('password', 'password')
-        ->call('deleteUser');
-
-    $response
+    Livewire::test('pages::settings.delete-user-modal')
+        ->set('confirmation', 'DELETE')
+        ->call('deleteUser')
         ->assertHasNoErrors()
         ->assertRedirect('/');
 
@@ -98,16 +65,15 @@ test('user can delete their account', function () {
     expect(auth()->check())->toBeFalse();
 });
 
-test('correct password must be provided to delete account', function () {
+test('the account is kept unless DELETE is typed', function () {
     $user = User::factory()->create();
 
     $this->actingAs($user);
 
-    $response = Livewire::test('pages::settings.delete-user-modal')
-        ->set('password', 'wrong-password')
-        ->call('deleteUser');
-
-    $response->assertHasErrors(['password']);
+    Livewire::test('pages::settings.delete-user-modal')
+        ->set('confirmation', 'delete me')
+        ->call('deleteUser')
+        ->assertHasErrors(['confirmation']);
 
     expect($user->fresh())->not->toBeNull();
 });

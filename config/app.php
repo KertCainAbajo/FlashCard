@@ -32,6 +32,10 @@ return [
 
     'legal_updated' => env('APP_LEGAL_UPDATED', '2026-12-05'),
 
+    // php artisan db:seed puts the demo reviewers on this account. Set it to your Google email,
+    // then "Continue with Google" opens the demo account.
+    'demo_user_email' => env('DEMO_USER_EMAIL', 'demo@example.com'),
+
     /*
     |--------------------------------------------------------------------------
     | Application Environment

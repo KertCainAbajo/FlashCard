@@ -2,61 +2,202 @@
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Laravel\Fortify\Features;
+use Laravel\Socialite\Facades\Socialite;
+use Laravel\Socialite\Two\User as GoogleUser;
 
 uses(RefreshDatabase::class);
 
-test('login screen can be rendered', function () {
-    $response = $this->get(route('login'));
-
-    $response->assertOk();
+beforeEach(function () {
+    config([
+        'services.google.client_id' => 'test-client-id',
+        'services.google.client_secret' => 'test-client-secret',
+    ]);
 });
 
-test('users can authenticate using the login screen', function () {
-    $user = User::factory()->create();
+/**
+ * Make Socialite return this Google user instead of calling Google.
+ *
+ * @param  array<string, mixed>  $overrides
+ */
+function fakeGoogleUser(array $overrides = []): GoogleUser
+{
+    $raw = array_merge([
+        'sub' => '1234567890',
+        'name' => 'Maria Santos',
+        'email' => 'Maria.Santos@gmail.com',
+        'email_verified' => true,
+    ], $overrides);
 
-    $response = $this->post(route('login.store'), [
-        'email' => $user->email,
-        'password' => 'password',
+    $user = (new GoogleUser)->setRaw($raw)->map([
+        'id' => $raw['sub'],
+        'name' => $raw['name'],
+        'email' => $raw['email'],
     ]);
 
-    $response
-        ->assertSessionHasNoErrors()
-        ->assertRedirect(route('dashboard', absolute: false));
+    Socialite::shouldReceive('driver->user')->andReturn($user);
 
-    $this->assertAuthenticated();
+    return $user;
+}
+
+test('the login page shows only the Google button', function () {
+    $this->get(route('login'))
+        ->assertOk()
+        ->assertSee('Continue with Google')
+        ->assertSee('href="'.route('auth.google').'"', escape: false)
+        ->assertSee('Your account is created the first time')
+        ->assertDontSee('type="password"', escape: false)
+        ->assertDontSee('name="email"', escape: false);
 });
 
-test('users can not authenticate with invalid password', function () {
-    $user = User::factory()->create();
+test('login is a pop-up on the welcome page, open at once on /login', function () {
+    $this->get(route('home'))
+        ->assertSee('data-login-dialog', escape: false)
+        ->assertDontSee('data-open-on-load', escape: false)
+        ->assertSee('data-open-login', escape: false);
 
-    $response = $this->post(route('login.store'), [
-        'email' => $user->email,
-        'password' => 'wrong-password',
-    ]);
+    $this->get(route('login'))
+        ->assertSee('Study with intent.')
+        ->assertSee('data-open-on-load', escape: false);
+});
 
-    $response->assertSessionHasErrorsIn('email');
+test('sign-in errors are shown in the pop-up', function () {
+    $this->withSession(['error' => 'Google sign-in was cancelled. Please try again.'])
+        ->get(route('login'))
+        ->assertSee('data-test="login-error"', escape: false)
+        ->assertSee('Google sign-in was cancelled');
+});
+
+test('logged in users do not get the pop-up', function () {
+    $this->actingAs(User::factory()->create())
+        ->get(route('home'))
+        ->assertDontSee('data-login-dialog', escape: false);
+});
+
+test('the login page shows the terms and privacy consent', function () {
+    $this->get(route('login'))
+        ->assertSee('data-test="login-consent"', escape: false)
+        ->assertSee(route('terms'))
+        ->assertSee(route('privacy'));
+});
+
+test('password, registration, reset and two-factor routes are gone', function () {
+    $this->post('/login', ['email' => 'a@example.com', 'password' => 'password'])->assertStatus(405);
+    $this->get('/register')->assertRedirect('/login'); // old sign-up links still work
+    $this->get('/forgot-password')->assertNotFound();
+    $this->get('/two-factor-challenge')->assertNotFound();
+    $this->get('/settings/security')->assertNotFound();
+});
+
+test('the Google button sends the user to Google', function () {
+    $response = $this->get(route('auth.google'));
+
+    $response->assertRedirect();
+    expect($response->headers->get('Location'))
+        ->toStartWith('https://accounts.google.com/o/oauth2/auth')
+        ->toContain('client_id=test-client-id')
+        ->toContain(urlencode(route('auth.google.callback')));
+});
+
+test('opening the site at another address starts Google sign-in from APP_URL', function () {
+    config(['app.url' => 'http://localhost:8000']);
+
+    $this->get('http://127.0.0.1:8000/auth/google')
+        ->assertRedirect('http://localhost:8000/auth/google');
+});
+
+test('a new Google user gets an account and is logged in', function () {
+    fakeGoogleUser();
+
+    $this->get(route('auth.google.callback'))->assertRedirect(route('dashboard', absolute: false));
+
+    $user = User::sole();
+    expect($user->name)->toBe('Maria Santos')
+        ->and($user->email)->toBe('maria.santos@gmail.com')
+        ->and($user->google_id)->toBe('1234567890')
+        ->and($user->email_verified_at)->not->toBeNull()
+        ->and($user->password)->toBeNull();
+
+    $this->assertAuthenticatedAs($user);
+});
+
+test('a returning Google user is logged into the same account', function () {
+    $user = User::factory()->create(['google_id' => '1234567890', 'name' => 'My Own Name']);
+    fakeGoogleUser(['name' => 'Different Google Name']);
+
+    $this->get(route('auth.google.callback'))->assertRedirect(route('dashboard', absolute: false));
+
+    $this->assertAuthenticatedAs($user);
+    expect(User::count())->toBe(1)
+        ->and($user->fresh()->name)->toBe('My Own Name'); // the name chosen in Settings is kept
+});
+
+test('an existing account with the same email is linked to Google', function () {
+    $user = User::factory()->withoutGoogle()->create(['email' => 'maria.santos@gmail.com']);
+    fakeGoogleUser();
+
+    $this->get(route('auth.google.callback'));
+
+    $this->assertAuthenticatedAs($user);
+    expect($user->fresh()->google_id)->toBe('1234567890')
+        ->and(User::count())->toBe(1);
+});
+
+test('an email linked to a different Google account is refused', function () {
+    User::factory()->create(['email' => 'maria.santos@gmail.com', 'google_id' => '999']);
+    fakeGoogleUser();
+
+    $this->get(route('auth.google.callback'))
+        ->assertRedirect(route('login'))
+        ->assertSessionHas('error');
 
     $this->assertGuest();
 });
 
-test('users with two factor enabled are redirected to two factor challenge', function () {
-    $this->skipUnlessFortifyHas(Features::twoFactorAuthentication());
+test('a Google account without a verified email is refused', function () {
+    fakeGoogleUser(['email_verified' => false]);
 
-    Features::twoFactorAuthentication([
-        'confirm' => true,
-        'confirmPassword' => true,
-    ]);
+    $this->get(route('auth.google.callback'))
+        ->assertRedirect(route('login'))
+        ->assertSessionHas('error');
 
-    $user = User::factory()->withTwoFactor()->create();
-
-    $response = $this->post(route('login.store'), [
-        'email' => $user->email,
-        'password' => 'password',
-    ]);
-
-    $response->assertRedirect(route('two-factor.login'));
     $this->assertGuest();
+    expect(User::count())->toBe(0);
+});
+
+test('cancelling on Google returns to the login page with a message', function () {
+    $this->get(route('auth.google.callback', ['error' => 'access_denied']))
+        ->assertRedirect(route('login'))
+        ->assertSessionHas('error');
+
+    $this->followingRedirects()
+        ->get(route('auth.google.callback', ['error' => 'access_denied']))
+        ->assertSee('Google sign-in was cancelled');
+
+    $this->assertGuest();
+});
+
+test('a failed Google response returns to the login page', function () {
+    Socialite::shouldReceive('driver->user')->andThrow(new RuntimeException('Invalid state'));
+
+    $this->get(route('auth.google.callback'))
+        ->assertRedirect(route('login'))
+        ->assertSessionHas('error');
+
+    $this->assertGuest();
+});
+
+test('Google sign-in explains when it is not set up', function () {
+    config(['services.google.client_id' => null]);
+
+    $this->get(route('auth.google'))
+        ->assertRedirect(route('login'))
+        ->assertSessionHas('error');
+});
+
+test('logged in users are sent to their reviewers instead of the login page', function () {
+    $this->actingAs(User::factory()->create())
+        ->get(route('login'))
+        ->assertRedirect(route('dashboard'));
 });
 
 test('users can logout', function () {

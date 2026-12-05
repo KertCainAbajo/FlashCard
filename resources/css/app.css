@@ -30,16 +30,17 @@
     --color-zinc-900: #171717;
     --color-zinc-950: #0a0a0a;
 
-    --color-accent: var(--color-neutral-800);
-    --color-accent-content: var(--color-neutral-800);
+    /* Flux accent (primary buttons, links, focus rings): the ACADECARDS pink */
+    --color-accent: var(--color-brand-500);
+    --color-accent-content: var(--color-brand-600);
     --color-accent-foreground: var(--color-white);
 }
 
 @layer theme {
     .dark {
-        --color-accent: var(--color-white);
-        --color-accent-content: var(--color-white);
-        --color-accent-foreground: var(--color-neutral-800);
+        --color-accent: var(--color-brand-500);
+        --color-accent-content: var(--color-brand-300);
+        --color-accent-foreground: var(--color-white);
     }
 }
 
@@ -267,3 +268,41 @@ html[data-calm] .js [data-reveal],
 html[data-calm].js [data-reveal] { opacity: 1; transform: none; transition: none; }
 html[data-calm] :is(button, [data-flux-button], [data-ripple], [data-flux-sidebar-item], [data-flux-navlist-item]):active { scale: none; }
 html[data-calm] :is(.ripple-layer, .burst-layer) { display: none; }
+
+/* ---------- "Continue with Google" pop-up on the welcome page (partials/login-dialog) ---------- */
+@keyframes dialog-pop {
+    from { opacity: 0; transform: translateY(16px) scale(0.94); }
+    to { opacity: 1; transform: none; }
+}
+@keyframes backdrop-fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+.login-dialog[open] { animation: dialog-pop 0.38s cubic-bezier(0.34, 1.4, 0.64, 1); }
+.login-dialog[open]::backdrop { animation: backdrop-fade 0.3s ease-out; }
+html:has(.login-dialog[open]) { overflow: hidden; } /* the page behind stays still */
+
+@media (prefers-reduced-motion: reduce) {
+    .login-dialog[open], .login-dialog[open]::backdrop { animation: none; }
+}
+html[data-calm] .login-dialog[open],
+html[data-calm] .login-dialog[open]::backdrop { animation: none; }
+
+/* ---------- Study card motion (pages/decks/⚡study) ---------- */
+/* The next card rises out of the stack. Uses translate/scale (not transform) so it never fights the swipe. */
+@keyframes study-card-enter {
+    from { opacity: 0; translate: 0 22px; scale: 0.94; }
+    to { opacity: 1; translate: 0 0; scale: 1; }
+}
+.study-card-enter { animation: study-card-enter 0.55s cubic-bezier(0.22, 1, 0.36, 1); }
+
+/* A gentle lift while the card turns over (two names so every flip replays it). */
+@keyframes study-flip-lift-a { 0%, 100% { scale: 1; } 45% { scale: 1.035; } }
+@keyframes study-flip-lift-b { 0%, 100% { scale: 1; } 45% { scale: 1.035; } }
+.study-flip-lift-a { animation: study-flip-lift-a 0.7s cubic-bezier(0.22, 1, 0.36, 1); }
+.study-flip-lift-b { animation: study-flip-lift-b 0.7s cubic-bezier(0.22, 1, 0.36, 1); }
+
+@media (prefers-reduced-motion: reduce) {
+    .study-card-enter, .study-flip-lift-a, .study-flip-lift-b { animation: none; }
+}
+html[data-calm] :is(.study-card-enter, .study-flip-lift-a, .study-flip-lift-b) { animation: none; }

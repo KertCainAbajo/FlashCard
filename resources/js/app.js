@@ -191,7 +191,7 @@ document.addEventListener('click', (event) => {
     const link = event.target.closest('a[href]');
 
     if (link) {
-        if (! link.matches(BURST_TARGETS) || link.closest('[data-no-ripple]')
+        if (! link.matches(BURST_TARGETS) || link.closest('[data-no-ripple]') || link.matches('[data-open-login]')
             || (link.target && link.target !== '_self') || link.hasAttribute('download')) {
             return;
         }

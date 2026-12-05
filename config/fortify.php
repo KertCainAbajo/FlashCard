@@ -144,13 +144,7 @@ return [
     */
 
     'features' => [
-        Features::registration(),
-        Features::resetPasswords(),
-        Features::twoFactorAuthentication([
-            'confirm' => true,
-            'confirmPassword' => true,
-            // 'window' => 0
-        ]),
+        // None: sign-in is "Continue with Google" only (see GoogleAuthController).
     ],
 
 ];

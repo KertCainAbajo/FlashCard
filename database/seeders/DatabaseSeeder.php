@@ -10,6 +10,7 @@ use App\Services\SpacedRepetition;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Eloquent\Factories\Sequence;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Str;
 
 class DatabaseSeeder extends Seeder
 {
@@ -17,14 +18,14 @@ class DatabaseSeeder extends Seeder
 
     /**
      * Seed the application's database with a demo user and three decks.
-     * The demo login is documented in README.md.
+     * Sign in with Google using DEMO_USER_EMAIL to open it (see README.md).
      */
     public function run(): void
     {
-        $user = User::factory()->create([
+        // Linked to a Google account the first time that email signs in with Google.
+        $user = User::factory()->withoutGoogle()->create([
             'name' => 'Demo User',
-            'email' => 'demo@example.com',
-            // The factory's default password is "password".
+            'email' => Str::lower((string) config('app.demo_user_email')),
         ]);
 
         foreach ($this->decks() as $deck) {

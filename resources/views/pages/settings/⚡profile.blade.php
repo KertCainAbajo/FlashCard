@@ -1,19 +1,14 @@
 <?php
 
-use App\Concerns\ProfileValidationRules;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Session;
-use Illuminate\Support\Str;
-use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
+use Livewire\Attributes\Validate;
 use Livewire\Component;
 
 new #[Title('Profile settings')] class extends Component {
-    use ProfileValidationRules;
-
+    #[Validate('required|string|max:255')]
     public string $name = '';
-    public string $email = '';
 
     /**
      * Mount the component.
@@ -21,33 +16,20 @@ new #[Title('Profile settings')] class extends Component {
     public function mount(): void
     {
         $this->name = Auth::user()->name;
-        $this->email = Auth::user()->email;
     }
 
     /**
-     * Update the profile information for the currently authenticated user.
+     * Update the name of the currently authenticated user.
+     * The email address comes from Google and cannot be changed here.
      */
     public function updateProfileInformation(): void
     {
-        $user = Auth::user();
+        $this->validate();
 
-        if (config('fortify.lowercase_usernames')) {
-            $this->email = Str::lower($this->email);
-        }
-
-        $validated = $this->validate($this->profileRules($user->id));
-
-        $user->fill($validated);
-
-        if ($user->isDirty('email')) {
-            $user->email_verified_at = null;
-        }
-
-        $user->save();
+        Auth::user()->update(['name' => $this->name]);
 
         Flux::toast(variant: 'success', text: __('Profile updated.'));
     }
-
 }; ?>
 
 <section class="w-full">
@@ -55,14 +37,18 @@ new #[Title('Profile settings')] class extends Component {
 
     <flux:heading level="2" class="sr-only">{{ __('Profile settings') }}</flux:heading>
 
-    <x-pages::settings.layout :heading="__('Profile')" :subheading="__('Update your name and email address')">
+    <x-pages::settings.layout :heading="__('Profile')" :subheading="__('Update your name')">
         <form wire:submit="updateProfileInformation" class="my-6 w-full space-y-6">
             <flux:input wire:model="name" :label="__('Name')" type="text" required autofocus autocomplete="name" />
 
-            <div>
-                <flux:input wire:model="email" :label="__('Email')" type="email" required autocomplete="email" />
-
-            </div>
+            <flux:input
+                :value="auth()->user()->email"
+                :label="__('Email')"
+                description:trailing="{{ __('You log in with this Google account, so the email cannot be changed here.') }}"
+                type="email"
+                readonly
+                data-test="profile-email"
+            />
 
             <div class="flex items-center gap-4">
                 <div class="flex items-center justify-end">
@@ -70,10 +56,9 @@ new #[Title('Profile settings')] class extends Component {
                         {{ __('Save') }}
                     </flux:button>
                 </div>
-
             </div>
         </form>
 
-            <livewire:pages::settings.delete-user-form />
+        <livewire:pages::settings.delete-user-form />
     </x-pages::settings.layout>
 </section>
