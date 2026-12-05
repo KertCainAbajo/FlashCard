@@ -35,12 +35,14 @@ COPY . .
 RUN composer dump-autoload --optimize --no-dev --no-interaction
 
 # ---------- Assets: CSS and JS ----------
-# Node 24 LTS ships npm 11, the same npm that wrote package-lock.json (npm 10 reads it differently).
 FROM node:24-slim AS assets
 
 WORKDIR /app
 COPY package.json package-lock.json .npmrc ./
-RUN npm ci --no-audit --no-fund
+# "npm install", not "npm ci": package-lock.json is written on Windows, which skips a Linux-only
+# optional dev helper (@laravel/multiplex) and its extras, so "npm ci" calls the lock out of sync.
+# The versions in package-lock.json are still used.
+RUN npm install --no-audit --no-fund
 
 # The CSS imports Flux's styles from vendor/, so take the code with its PHP packages.
 COPY --from=app /var/www/html /app
