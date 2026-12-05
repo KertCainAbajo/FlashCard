@@ -217,8 +217,10 @@ class GeminiCardGenerator implements CardGenerator
                 ."definition and idea, one card each.{$coverAll}\n{$style}";
         }
 
-        return "Create up to {$options->count} flashcards from {$source}.{$coverAll}\n{$style}\n"
-            .'Make fewer cards if the material does not support that many.';
+        // "Up to N" made the model stop early (e.g. 29 of 30), so ask for the exact number.
+        return "Create exactly {$options->count} flashcards from {$source}.{$coverAll}\n{$style}\n"
+            ."The student asked for {$options->count}: count your cards and return exactly that many. "
+            .'Make fewer only if the material truly runs out of distinct facts; never repeat a card to reach the number.';
     }
 
     /**

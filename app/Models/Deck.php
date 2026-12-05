@@ -41,11 +41,6 @@ class Deck extends Model
     use SoftDeletes;
 
     /**
-     * Most new (never-reviewed) cards introduced in one study session.
-     */
-    public const NEW_CARDS_PER_SESSION = 20;
-
-    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>
@@ -92,18 +87,18 @@ class Deck extends Model
     }
 
     /**
-     * Number of cards a study session would show right now:
-     * every due card plus up to NEW_CARDS_PER_SESSION new ones.
+     * Number of cards a study session would show right now: every due card plus every new one
+     * (no cap on new cards: students often study a whole reviewer at once before an exam).
      * Requires the counts from withStudyCounts().
      */
     public function studyableCount(): int
     {
-        return (int) $this->due_cards_count + min((int) $this->new_cards_count, self::NEW_CARDS_PER_SESSION);
+        return (int) $this->due_cards_count + (int) $this->new_cards_count;
     }
 
     /**
      * The ids of the cards for a study session, in the order they should be shown:
-     * due cards first (most overdue first), then up to NEW_CARDS_PER_SESSION new cards (oldest first).
+     * due cards first (most overdue first), then every new card (oldest first).
      *
      * @return list<int>
      */
@@ -111,7 +106,7 @@ class Deck extends Model
     {
         $due = $this->cards()->due($now)->orderBy('due_at')->orderBy('id')->pluck('id');
 
-        $new = $this->cards()->new()->orderBy('id')->limit(self::NEW_CARDS_PER_SESSION)->pluck('id');
+        $new = $this->cards()->new()->orderBy('id')->pluck('id');
 
         return array_values($due->concat($new)->map(fn (mixed $id): int => (int) $id)->all());
     }

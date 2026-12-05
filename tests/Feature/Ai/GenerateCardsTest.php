@@ -173,7 +173,7 @@ test('the request uses structured output, the configured model and the API key h
             && $config['responseMimeType'] === 'application/json'
             && $config['responseSchema']['properties']['cards']['type'] === 'ARRAY'
             && str_contains($parts[0]['text'], 'Photosynthesis happens in the chloroplast.') // TXT is sent as text
-            && str_contains($parts[1]['text'], 'up to 7 flashcards')
+            && str_contains($parts[1]['text'], 'exactly 7 flashcards')
             && str_contains($parts[1]['text'], '"A) "')
             && str_contains($request['systemInstruction']['parts'][0]['text'], 'Use ONLY facts');
     });
@@ -412,7 +412,7 @@ test('a large requested number of cards is accepted', function () {
         ->call('generate')
         ->assertHasNoErrors();
 
-    Http::assertSent(fn (Request $request) => str_contains($request['contents'][0]['parts'][1]['text'], 'up to 250 flashcards'));
+    Http::assertSent(fn (Request $request) => str_contains($request['contents'][0]['parts'][1]['text'], 'exactly 250 flashcards'));
 });
 
 test('a reply cut off at the output limit keeps the cards that were finished', function () {

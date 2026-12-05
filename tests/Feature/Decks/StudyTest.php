@@ -58,14 +58,14 @@ test('due cards come first, most overdue first, then new cards', function () {
     expect($this->deck->studyQueue())->toBe([$overdue->id, $dueToday->id, $new->id]);
 });
 
-test('a session includes at most 20 new cards but every due card', function () {
+test('a session includes every new card and every due card', function () {
     Card::factory()->for($this->deck)->count(25)->create();
     Card::factory()->for($this->deck)->due()->count(30)->create();
 
     $queue = $this->deck->studyQueue();
 
-    expect($queue)->toHaveCount(50)
-        ->and(Card::whereIn('id', $queue)->new()->count())->toBe(20)
+    expect($queue)->toHaveCount(55)
+        ->and(Card::whereIn('id', $queue)->new()->count())->toBe(25)
         ->and(Card::whereIn('id', $queue)->due()->count())->toBe(30);
 });
 
@@ -173,19 +173,18 @@ test('the live right / wrong counters update after each answer', function () {
         ->toMatch('/data-test="wrong-count"[^>]*>.*?\b1\b/');
 });
 
-test('the summary mentions new cards left over beyond the 20-card limit', function () {
-    $cards = Card::factory()->for($this->deck)->count(21)->create();
+test('one session covers every new card, with no 20-card limit', function () {
+    $cards = Card::factory()->for($this->deck)->count(30)->create();
 
-    $component = Livewire::test('pages::decks.study', ['deck' => $this->deck]);
+    $component = Livewire::test('pages::decks.study', ['deck' => $this->deck])
+        ->assertSee('Card 1 of 30');
 
-    foreach ($cards->take(20) as $card) {
+    foreach ($cards as $card) {
         $component->call('rate', $card->id, Rating::Good->value);
     }
 
     $component->assertSee('Session complete!')
-        ->assertSee('1 new card is waiting.')
-        ->call('restart')
-        ->assertSee('Card 1 of 1');
+        ->assertDontSee('new card is waiting');
 });
 
 test('a rating for a card that is not on screen is ignored (double-click / stale tab)', function () {

@@ -38,7 +38,7 @@ final class StudySession implements Wireable
     ) {}
 
     /**
-     * Start a session with the deck's due cards plus up to 20 new ones.
+     * Start a session with the deck's due cards plus all its new ones.
      */
     public static function start(Deck $deck, ?CarbonInterface $now = null): self
     {

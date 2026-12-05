@@ -33,12 +33,12 @@ test('decks report total, due and new card counts in one query', function () {
         ->and($loaded->studyableCount())->toBe(5);
 });
 
-test('studyable count caps new cards at 20 per session', function () {
+test('studyable count includes every new card, with no per-session cap', function () {
     $deck = Deck::factory()->for($this->user)->create();
     Card::factory()->for($deck)->count(25)->create();
     Card::factory()->for($deck)->due()->create();
 
-    expect($this->user->decks()->withStudyCounts()->sole()->studyableCount())->toBe(21);
+    expect($this->user->decks()->withStudyCounts()->sole()->studyableCount())->toBe(26);
 });
 
 test('the dashboard shows "X due" and "Study now" per deck', function () {
