@@ -35,7 +35,8 @@ COPY . .
 RUN composer dump-autoload --optimize --no-dev --no-interaction
 
 # ---------- Assets: CSS and JS ----------
-FROM node:22-slim AS assets
+# Node 24 LTS ships npm 11, the same npm that wrote package-lock.json (npm 10 reads it differently).
+FROM node:24-slim AS assets
 
 WORKDIR /app
 COPY package.json package-lock.json .npmrc ./
