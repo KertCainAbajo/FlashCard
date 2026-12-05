@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="scroll-smooth">
     <head>
-        <script>document.documentElement.classList.add('js')</script>
+        <script @nonce>document.documentElement.classList.add('js')</script>
         @include('partials.head', ['title' => __('Welcome')])
     </head>
     <body class="min-h-screen overflow-x-clip bg-white font-sans text-zinc-600 antialiased selection:bg-brand-300/50 selection:text-zinc-900">
@@ -25,10 +25,10 @@
             ];
         @endphp
 
-        {{-- Soft pink glow on a plain white page --}}
+        {{-- Soft maroon glow on a plain white page --}}
         <div aria-hidden="true" class="pointer-events-none absolute inset-x-0 top-0 h-[1100px] overflow-hidden">
-            <div class="anim-blob absolute -top-56 left-1/2 size-[900px] -translate-x-1/2 rounded-full bg-[#fde7f0] blur-3xl"></div>
-            <div class="anim-blob absolute top-[520px] -right-40 size-[460px] rounded-full bg-[#fff0f6] blur-3xl [animation-delay:-7s]"></div>
+            <div class="anim-blob absolute -top-56 left-1/2 size-[900px] -translate-x-1/2 rounded-full bg-[#f7e6e6] blur-3xl"></div>
+            <div class="anim-blob absolute top-[520px] -right-40 size-[460px] rounded-full bg-[#f9eeee] blur-3xl [animation-delay:-7s]"></div>
         </div>
 
         <div class="relative mx-auto max-w-6xl px-6">
@@ -40,8 +40,8 @@
                 </a>
 
                 <nav class="flex items-center gap-1 rounded-full border border-brand-500/10 bg-white/70 p-1 text-sm shadow-sm backdrop-blur">
-                    <a href="#features" class="hidden rounded-full px-4 py-2 text-zinc-500 transition hover:bg-[#fff0f6] hover:text-brand-600 sm:inline-block">{{ __('Features') }}</a>
-                    <a href="#method" class="hidden rounded-full px-4 py-2 text-zinc-500 transition hover:bg-[#fff0f6] hover:text-brand-600 sm:inline-block">{{ __('How it works') }}</a>
+                    <a href="#features" class="hidden rounded-full px-4 py-2 text-zinc-500 transition hover:bg-[#f9eeee] hover:text-brand-600 sm:inline-block">{{ __('Features') }}</a>
+                    <a href="#method" class="hidden rounded-full px-4 py-2 text-zinc-500 transition hover:bg-[#f9eeee] hover:text-brand-600 sm:inline-block">{{ __('How it works') }}</a>
                     @auth
                         <a data-ripple href="{{ route('dashboard') }}" class="rounded-full bg-brand-500 px-5 py-2 font-medium whitespace-nowrap text-white shadow-md shadow-brand-500/25 transition hover:bg-brand-600">{{ __('My Reviewers') }}</a>
                     @else
@@ -93,9 +93,9 @@
 
                 {{-- Product preview: the app window with a live study session --}}
                 <section aria-hidden="true" class="anim-rise relative mx-auto max-w-5xl pb-8 select-none [animation-delay:560ms]">
-                    <div class="overflow-hidden rounded-3xl border border-brand-500/15 bg-white shadow-[0_40px_100px_-30px_rgba(201,50,119,0.35)]">
+                    <div class="overflow-hidden rounded-3xl border border-brand-500/15 bg-white shadow-[0_40px_100px_-30px_rgba(127,29,35,0.35)]">
                         {{-- Window bar --}}
-                        <div class="flex items-center gap-4 border-b border-brand-500/10 bg-[#fffafc] px-5 py-3">
+                        <div class="flex items-center gap-4 border-b border-brand-500/10 bg-[#fdfafa] px-5 py-3">
                             <div class="flex gap-1.5">
                                 <span class="size-3 rounded-full bg-brand-300/70"></span>
                                 <span class="size-3 rounded-full bg-brand-300/45"></span>
@@ -109,7 +109,7 @@
 
                         <div class="grid lg:grid-cols-[250px_1fr]">
                             {{-- Sidebar: My Reviewers --}}
-                            <aside class="hidden border-e border-brand-500/10 bg-[#fffafc] p-5 text-start lg:block">
+                            <aside class="hidden border-e border-brand-500/10 bg-[#fdfafa] p-5 text-start lg:block">
                                 <div class="mb-5 flex items-center gap-2">
                                     <x-app-logo-icon class="size-6" />
                                     <span class="text-xs font-semibold tracking-[0.16em] text-zinc-800">ACADECARDS</span>
@@ -148,8 +148,8 @@
                                 </div>
 
                                 <div class="relative mx-auto max-w-md [perspective:1400px]">
-                                    <div class="anim-float absolute inset-0 rounded-3xl border border-brand-500/10 bg-[#fdeef4] [--r:4deg] [--tx:22px] [--ty:-18px]"></div>
-                                    <div class="anim-float absolute inset-0 rounded-3xl border border-brand-500/10 bg-[#fff5f9] [--r:2deg] [--tx:11px] [--ty:-9px] [animation-delay:-2s]"></div>
+                                    <div class="anim-float absolute inset-0 rounded-3xl border border-brand-500/10 bg-[#f8ecec] [--r:4deg] [--tx:22px] [--ty:-18px]"></div>
+                                    <div class="anim-float absolute inset-0 rounded-3xl border border-brand-500/10 bg-[#fcf6f6] [--r:2deg] [--tx:11px] [--ty:-9px] [animation-delay:-2s]"></div>
 
                                     {{-- The next card, waiting underneath: revealed when the top card is swiped away --}}
                                     <div class="anim-next absolute inset-0 flex flex-col items-center justify-center gap-3 rounded-3xl border border-brand-500/15 bg-white p-8 text-center opacity-0 shadow-xl shadow-brand-500/10">
@@ -167,7 +167,7 @@
                                                 <p class="text-[11px] uppercase tracking-wider text-zinc-400">{{ __('Question') }}</p>
                                                 <p class="font-serif text-2xl leading-snug text-zinc-900" data-demo-front>{{ $demoCards[0]['front'] }}</p>
                                             </div>
-                                            <div class="backface-hidden absolute inset-0 flex [transform:rotateY(180deg)] flex-col items-center justify-center gap-3 rounded-3xl border border-brand-500/15 bg-linear-to-br from-white to-[#fff3f8] p-8 text-center shadow-2xl shadow-brand-500/15">
+                                            <div class="backface-hidden absolute inset-0 flex [transform:rotateY(180deg)] flex-col items-center justify-center gap-3 rounded-3xl border border-brand-500/15 bg-linear-to-br from-white to-[#fbf3f3] p-8 text-center shadow-2xl shadow-brand-500/15">
                                                 <p class="text-[11px] uppercase tracking-wider text-zinc-400">{{ __('Answer') }}</p>
                                                 <p class="font-serif text-xl leading-snug text-zinc-900" data-demo-back>{{ $demoCards[0]['back'] }}</p>
                                             </div>
@@ -210,7 +210,7 @@
 
                     <div class="mt-14 grid gap-5 lg:grid-cols-3">
                         {{-- AI from notes (wide) --}}
-                        <article data-reveal class="group rounded-3xl border border-brand-500/10 bg-linear-to-br from-[#fff7fa] to-white p-8 transition duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-brand-500/10 lg:col-span-2">
+                        <article data-reveal class="group rounded-3xl border border-brand-500/10 bg-linear-to-br from-[#fdf7f7] to-white p-8 transition duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-brand-500/10 lg:col-span-2">
                             <div class="flex flex-col gap-8 sm:flex-row sm:items-center">
                                 <div class="flex-1">
                                     <div class="flex size-11 items-center justify-center rounded-xl bg-white text-brand-500 shadow-sm"><flux:icon.sparkles class="size-5" /></div>
@@ -227,8 +227,8 @@
                                     </div>
                                     <flux:icon.arrow-right class="size-5 shrink-0 text-brand-300" />
                                     <div class="relative h-20 w-16 shrink-0">
-                                        <span class="absolute inset-0 translate-x-2 -translate-y-2 rotate-6 rounded-lg border border-brand-500/15 bg-[#fdeef4]"></span>
-                                        <span class="absolute inset-0 translate-x-1 -translate-y-1 rotate-3 rounded-lg border border-brand-500/15 bg-[#fff5f9]"></span>
+                                        <span class="absolute inset-0 translate-x-2 -translate-y-2 rotate-6 rounded-lg border border-brand-500/15 bg-[#f8ecec]"></span>
+                                        <span class="absolute inset-0 translate-x-1 -translate-y-1 rotate-3 rounded-lg border border-brand-500/15 bg-[#fcf6f6]"></span>
                                         <span class="absolute inset-0 flex flex-col justify-center gap-1.5 rounded-lg border border-brand-500/20 bg-white px-2 shadow-sm">
                                             <span class="h-1 rounded bg-brand-300"></span><span class="h-1 w-2/3 rounded bg-brand-300/50"></span>
                                         </span>
@@ -239,7 +239,7 @@
 
                         {{-- Spaced repetition --}}
                         <article data-reveal style="--delay: 110ms" class="rounded-3xl border border-brand-500/10 bg-white p-8 transition duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-brand-500/10">
-                            <div class="flex size-11 items-center justify-center rounded-xl bg-[#fdeef4] text-brand-500"><flux:icon.arrow-path class="size-5" /></div>
+                            <div class="flex size-11 items-center justify-center rounded-xl bg-[#f8ecec] text-brand-500"><flux:icon.arrow-path class="size-5" /></div>
                             <h3 class="mt-6 text-lg font-semibold text-zinc-900">{{ __('Spaced repetition') }}</h3>
                             <p class="mt-2 leading-relaxed text-zinc-500">{{ __('Cards you know come back later; cards you miss come back sooner.') }}</p>
                             <ol aria-hidden="true" class="mt-6 flex items-center justify-between">
@@ -257,7 +257,7 @@
 
                         {{-- Swipe right or wrong --}}
                         <article data-reveal style="--delay: 60ms" class="rounded-3xl border border-brand-500/10 bg-white p-8 transition duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-brand-500/10">
-                            <div class="flex size-11 items-center justify-center rounded-xl bg-[#fdeef4] text-brand-500"><flux:icon.hand-raised class="size-5" /></div>
+                            <div class="flex size-11 items-center justify-center rounded-xl bg-[#f8ecec] text-brand-500"><flux:icon.hand-raised class="size-5" /></div>
                             <h3 class="mt-6 text-lg font-semibold text-zinc-900">{{ __('Flip, then swipe') }}</h3>
                             <p class="mt-2 leading-relaxed text-zinc-500">{{ __('Swipe left if you knew it, right if you missed it. Missed cards return in the same session.') }}</p>
                             <div aria-hidden="true" class="mt-6 flex items-center justify-center gap-4 text-xs font-semibold">
@@ -268,7 +268,7 @@
                         </article>
 
                         {{-- Eye comfort (wide) --}}
-                        <article data-reveal style="--delay: 170ms" class="rounded-3xl border border-brand-500/10 bg-linear-to-br from-white to-[#fff7fa] p-8 transition duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-brand-500/10 lg:col-span-2">
+                        <article data-reveal style="--delay: 170ms" class="rounded-3xl border border-brand-500/10 bg-linear-to-br from-white to-[#fdf7f7] p-8 transition duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-brand-500/10 lg:col-span-2">
                             <div class="flex flex-col gap-8 sm:flex-row sm:items-center">
                                 <div class="flex-1">
                                     <div class="flex size-11 items-center justify-center rounded-xl bg-white text-brand-500 shadow-sm"><flux:icon.eye class="size-5" /></div>
@@ -312,7 +312,7 @@
             </main>
 
             {{-- Closing call to action --}}
-            <section data-reveal class="relative mb-16 overflow-hidden rounded-3xl bg-linear-to-br from-[#fde2ee] via-[#fff0f6] to-white px-8 py-16 text-center sm:px-16">
+            <section data-reveal class="relative mb-16 overflow-hidden rounded-3xl bg-linear-to-br from-[#f4e0e1] via-[#f9eeee] to-white px-8 py-16 text-center sm:px-16">
                 <div aria-hidden="true" class="anim-blob absolute -right-20 -bottom-24 size-72 rounded-full bg-brand-300/30 blur-3xl"></div>
                 <h2 class="relative font-serif text-4xl font-medium tracking-tight text-zinc-900 sm:text-5xl">{{ __('Your next exam starts with one reviewer.') }}</h2>
                 <p class="relative mx-auto mt-4 max-w-xl text-zinc-600">{{ __('Set it up in minutes, study a little every day, and walk in prepared.') }}</p>
@@ -331,7 +331,7 @@
             </section>
         </div>
 
-        <script>
+        <script @nonce>
             // Live study demo in the hero: each loop flips a card, swipes it left (right answer) or right
             // (wrong answer), counts the answer at the moment of the swipe, then shows the next card.
             (() => {
@@ -425,6 +425,6 @@
             @include('partials.login-dialog', ['open' => $showLogin ?? false])
         @endguest
 
-        @fluxScripts
+        @fluxScripts(['nonce' => \Illuminate\Support\Facades\Vite::cspNonce()])
     </body>
 </html>

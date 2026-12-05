@@ -9,12 +9,15 @@ use App\Services\Ai\GenerationLimiter;
 use App\Services\Ai\GenerationOptions;
 use App\Services\Ai\SourceDocument;
 use App\Services\Ai\UploadPreviews;
+use App\Support\ActionLimit;
 use App\Support\PhpIni;
+use App\Support\Quota;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
@@ -455,6 +458,21 @@ new class extends Component {
 
         $user = Auth::user();
 
+        // Too fast, or the account is full: say so above the cards and keep them, so nothing is lost.
+        try {
+            ActionLimit::hit('save-generated', 'cards');
+
+            if ($this->target === 'new') {
+                Quota::ensureCanAddReviewer($user, 'cards');
+            }
+
+            Quota::ensureCanAddCards($user, count($cards), 'cards');
+        } catch (ValidationException $e) {
+            $this->errorMessage = collect($e->errors())->flatten()->first();
+
+            return;
+        }
+
         $target = $this->target === 'new'
             ? $user->decks()->create(['title' => trim($this->newDeckTitle)])
             : $user->decks()->findOrFail((int) $this->targetDeckId);
@@ -496,8 +514,9 @@ new class extends Component {
             <flux:breadcrumbs.item>{{ __('Generate with AI') }}</flux:breadcrumbs.item>
         </flux:breadcrumbs>
 
-        <flux:heading size="xl" level="1">{{ __('Generate cards with AI') }}</flux:heading>
-        <flux:subheading>{{ __('Upload notes, PDFs or photos of pages, and AI will write flashcards from them.') }}</flux:subheading>
+        <p class="text-xs font-semibold tracking-[0.18em] text-brand-500 uppercase dark:text-brand-300">{{ __('AI helper') }}</p>
+        <h1 class="mt-2 font-serif text-4xl font-medium tracking-tight text-zinc-900 dark:text-white">{{ __('Generate cards with AI') }}</h1>
+        <p class="mt-1 text-zinc-500 dark:text-zinc-400">{{ __('Upload notes, PDFs or photos of pages, and AI will write flashcards from them.') }}</p>
     </div>
 
     @if ($errorMessage)

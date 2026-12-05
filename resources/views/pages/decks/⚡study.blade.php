@@ -6,6 +6,7 @@ use App\Models\Deck;
 use App\Services\SpacedRepetition;
 use App\Services\StudyProgress;
 use App\Services\StudySession;
+use App\Support\ActionLimit;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
@@ -71,7 +72,7 @@ new class extends Component {
         $rating = Rating::tryFrom($rating);
         $card = $this->card;
 
-        if ($rating === null || $card === null || $card->id !== $cardId) {
+        if ($rating === null || $card === null || $card->id !== $cardId || ! ActionLimit::attempt('rate')) {
             return;
         }
 
@@ -599,7 +600,7 @@ new class extends Component {
 
                         {{-- Back: the answer (pre-rotated so it faces the user once the card turns over) --}}
                         <div
-                            class="col-start-1 row-start-1 flex rotate-y-180 flex-col rounded-3xl border border-brand-500/20 bg-linear-to-br from-white to-[#fff3f8] p-6 shadow-xl shadow-brand-500/10 backface-hidden sm:p-10 lg:p-14 dark:border-brand-400/20 dark:from-zinc-900 dark:to-[#2a1520] dark:shadow-black/30"
+                            class="col-start-1 row-start-1 flex rotate-y-180 flex-col rounded-3xl border border-brand-500/20 bg-linear-to-br from-white to-[#fbf3f3] p-6 shadow-xl shadow-brand-500/10 backface-hidden sm:p-10 lg:p-14 dark:border-brand-400/20 dark:from-zinc-900 dark:to-[#2a1416] dark:shadow-black/30"
                             x-bind:class="! flipped || dx === 0 ? '' : (dx < 0 ? 'ring-2 ring-green-500/60' : 'ring-2 ring-red-500/60')"
                             x-bind:aria-hidden="! flipped"
                         >

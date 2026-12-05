@@ -32,6 +32,24 @@ return [
 
     'legal_updated' => env('APP_LEGAL_UPDATED', '2026-12-05'),
 
+    // Storage caps per account (see App\Support\Quota). Items in the Trash count too.
+    'limits' => [
+        'reviewers' => (int) env('MAX_REVIEWERS_PER_USER', 300),
+        'cards' => (int) env('MAX_CARDS_PER_USER', 20000),
+    ],
+
+    // Behind a hosting proxy or load balancer (e.g. Render: "*"), trust it so the app sees the
+    // visitor's real IP address (for rate limits) and that the request was https.
+    // Comma-separated IPs/ranges, or "*". Leave empty when visitors connect to PHP directly.
+    'trusted_proxies' => env('TRUSTED_PROXIES'),
+
+    // Requests per minute to the whole site, per signed-in user or per guest IP address
+    // (see AppServiceProvider). Livewire actions count as requests too.
+    'rate_limits' => [
+        'user' => (int) env('RATE_LIMIT_USER_PER_MINUTE', 300),
+        'guest' => (int) env('RATE_LIMIT_GUEST_PER_MINUTE', 120),
+    ],
+
     // php artisan db:seed puts the demo reviewers on this account. Set it to your Google email,
     // then "Continue with Google" opens the demo account.
     'demo_user_email' => env('DEMO_USER_EMAIL', 'demo@example.com'),
@@ -86,7 +104,7 @@ return [
     |
     */
 
-    'timezone' => 'UTC',
+    'timezone' => env('APP_TIMEZONE', 'Asia/Manila'), // students are in the Philippines: days, streaks and dates follow PH time
 
     /*
     |--------------------------------------------------------------------------

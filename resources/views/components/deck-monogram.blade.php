@@ -8,10 +8,10 @@
 @php
     $tones = [
         'from-brand-400 to-brand-600',
-        'from-rose-400 to-rose-600',
-        'from-fuchsia-400 to-fuchsia-600',
-        'from-pink-300 to-brand-500',
-        'from-violet-400 to-fuchsia-600',
+        'from-brand-500 to-brand-800',
+        'from-red-700 to-brand-800',
+        'from-brand-300 to-brand-500',
+        'from-brand-600 to-brand-900',
     ];
 @endphp
 

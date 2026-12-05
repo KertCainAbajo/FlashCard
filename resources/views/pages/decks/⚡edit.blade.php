@@ -2,6 +2,7 @@
 
 use App\Livewire\Forms\DeckForm;
 use App\Models\Deck;
+use App\Support\ActionLimit;
 use Flux\Flux;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
@@ -23,6 +24,7 @@ new class extends Component {
     public function save(): void
     {
         $this->authorize('update', $this->deck);
+        ActionLimit::hit('update-reviewer', 'form.title');
 
         $this->form->update($this->deck);
 

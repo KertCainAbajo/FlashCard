@@ -7,14 +7,14 @@
     data-login-dialog
     @if ($open ?? false) data-open-on-load @endif
     aria-labelledby="login-title"
-    class="login-dialog m-auto outline-none w-[calc(100%-2rem)] max-w-md overflow-visible rounded-3xl border border-brand-500/15 bg-white p-0 text-zinc-600 shadow-[0_40px_120px_-30px_rgba(201,50,119,0.45)] backdrop:bg-[#fff5f9]/40 backdrop:backdrop-blur-md"
+    class="login-dialog m-auto outline-none w-[calc(100%-2rem)] max-w-md overflow-visible rounded-3xl border border-brand-500/15 bg-white p-0 text-zinc-600 shadow-[0_40px_120px_-30px_rgba(127,29,35,0.45)] backdrop:bg-[#fcf6f6]/40 backdrop:backdrop-blur-md"
 >
     <div class="relative px-8 pt-10 pb-8 text-center outline-none sm:px-10" tabindex="-1" autofocus>
         <button
             type="button"
             data-close-login
             data-no-ripple
-            class="absolute top-4 right-4 flex size-9 items-center justify-center rounded-full text-zinc-400 transition hover:bg-[#fff0f6] hover:text-brand-600 focus-visible:outline-2 focus-visible:outline-brand-500"
+            class="absolute top-4 right-4 flex size-9 items-center justify-center rounded-full text-zinc-400 transition hover:bg-[#f9eeee] hover:text-brand-600 focus-visible:outline-2 focus-visible:outline-brand-500"
             aria-label="{{ __('Close') }}"
         >
             <flux:icon.x-mark variant="mini" />
@@ -68,7 +68,7 @@
     </div>
 </dialog>
 
-<script>
+<script @nonce>
     // Open the pop-up from links with data-open-login (without JavaScript they simply go to /login).
     (() => {
         const dialog = document.querySelector('[data-login-dialog]');

@@ -13,6 +13,24 @@ jobs:
   ci:
     runs-on: ubuntu-latest
 
+    # The tests run twice: on SQLite (local development) and on Postgres (production, Supabase).
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [sqlite, pgsql]
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: testing
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -22,7 +40,8 @@ jobs:
       - name: Setup PHP
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
-          php-version: '8.3'
+          php-version: '8.4' # composer.lock needs PHP 8.4+, the same as the Docker image
+          extensions: pdo_pgsql, pdo_sqlite, gd, intl, zip, bcmath
           tools: composer:v2
           coverage: none
 
@@ -36,3 +55,59 @@ jobs:
 
       - name: Run CI Checks
         run: composer ci:check
+        env:
+          DB_CONNECTION: ${{ matrix.database }}
+          DB_HOST: ${{ matrix.database == 'pgsql' && '127.0.0.1' || '' }}
+          DB_PORT: ${{ matrix.database == 'pgsql' && '5432' || '' }}
+          DB_DATABASE: ${{ matrix.database == 'pgsql' && 'testing' || ':memory:' }}
+          DB_USERNAME: ${{ matrix.database == 'pgsql' && 'postgres' || '' }}
+          DB_PASSWORD: ${{ matrix.database == 'pgsql' && 'postgres' || '' }}
+
+  # Builds the production image and starts it against Postgres, the way Render runs it.
+  docker:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: acadecards
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the image
+        run: docker build -t acadecards .
+
+      - name: Start it and check the site answers
+        run: |
+          docker run -d --name app --network host \
+            -e PORT=8080 \
+            -e APP_KEY="base64:$(openssl rand -base64 32)" \
+            -e APP_ENV=production -e APP_DEBUG=false -e APP_URL=http://localhost:8080 \
+            -e DB_CONNECTION=pgsql -e DB_URL=postgresql://postgres:postgres@127.0.0.1:5432/acadecards \
+            -e SESSION_DRIVER=database -e CACHE_STORE=database -e LOG_CHANNEL=stderr \
+            acadecards
+
+          for i in $(seq 1 30); do
+            curl -fsS http://localhost:8080/up > /dev/null && break
+            sleep 2
+          done
+
+          curl -fsS http://localhost:8080/up > /dev/null
+          curl -fsS http://localhost:8080/ | grep -q 'ACADECARDS'
+          curl -fsSI http://localhost:8080/ | grep -qi 'content-security-policy'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/dashboard)" = "302"
+
+      - name: Show the app's logs
+        if: always()
+        run: docker logs app || true

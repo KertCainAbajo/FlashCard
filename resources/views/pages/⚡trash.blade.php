@@ -3,6 +3,7 @@
 use App\Models\Card;
 use App\Models\Deck;
 use App\Services\Trash;
+use App\Support\ActionLimit;
 use Flux\Flux;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
@@ -43,6 +44,10 @@ new #[Title('Trash')] class extends Component {
 
     public function restoreDeck(int $deckId, Trash $trash): void
     {
+        if (! ActionLimit::attempt('trash')) {
+            return;
+        }
+
         $deck = $trash->findDeck(Auth::user(), $deckId);
         $this->authorize('restore', $deck);
 
@@ -54,6 +59,10 @@ new #[Title('Trash')] class extends Component {
 
     public function deleteDeckForever(int $deckId, Trash $trash): void
     {
+        if (! ActionLimit::attempt('trash')) {
+            return;
+        }
+
         $deck = $trash->findDeck(Auth::user(), $deckId);
         $this->authorize('forceDelete', $deck);
 
@@ -65,6 +74,10 @@ new #[Title('Trash')] class extends Component {
 
     public function restoreCard(int $cardId, Trash $trash): void
     {
+        if (! ActionLimit::attempt('trash')) {
+            return;
+        }
+
         $card = $trash->findCard(Auth::user(), $cardId);
         $this->authorize('update', $card->deck);
 
@@ -76,6 +89,10 @@ new #[Title('Trash')] class extends Component {
 
     public function deleteCardForever(int $cardId, Trash $trash): void
     {
+        if (! ActionLimit::attempt('trash')) {
+            return;
+        }
+
         $card = $trash->findCard(Auth::user(), $cardId);
         $this->authorize('update', $card->deck);
 
@@ -87,6 +104,10 @@ new #[Title('Trash')] class extends Component {
 
     public function restoreAll(Trash $trash): void
     {
+        if (! ActionLimit::attempt('trash')) {
+            return;
+        }
+
         $restored = $trash->restoreAll(Auth::user());
 
         $this->refreshLists();
@@ -95,6 +116,10 @@ new #[Title('Trash')] class extends Component {
 
     public function emptyTrash(Trash $trash): void
     {
+        if (! ActionLimit::attempt('trash')) {
+            return;
+        }
+
         $deleted = $trash->empty(Auth::user());
 
         $this->refreshLists();

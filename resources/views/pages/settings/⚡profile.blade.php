@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\ActionLimit;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
@@ -25,6 +26,7 @@ new #[Title('Profile settings')] class extends Component {
      */
     public function updateProfileInformation(): void
     {
+        ActionLimit::hit('profile', 'name');
         $this->validate();
 
         Auth::user()->update(['name' => $this->name]);
@@ -58,7 +60,7 @@ new #[Title('Profile settings')] class extends Component {
         {{-- Who you are --}}
         <div class="relative overflow-hidden rounded-3xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-700/70 dark:bg-zinc-900">
             <div aria-hidden="true" class="pointer-events-none absolute -start-20 -top-24 size-80 rounded-full bg-brand-500/15 blur-3xl"></div>
-            <div aria-hidden="true" class="pointer-events-none absolute -end-16 -bottom-28 size-72 rounded-full bg-fuchsia-500/10 blur-3xl"></div>
+            <div aria-hidden="true" class="pointer-events-none absolute -end-16 -bottom-28 size-72 rounded-full bg-brand-500/10 blur-3xl"></div>
 
             <div class="relative flex flex-col gap-5 sm:flex-row sm:items-center">
                 <span class="flex size-20 shrink-0 items-center justify-center rounded-full bg-linear-to-br from-brand-400 to-brand-600 font-serif text-3xl font-medium text-white shadow-lg ring-4 shadow-brand-500/25 ring-white dark:ring-zinc-900" aria-hidden="true">

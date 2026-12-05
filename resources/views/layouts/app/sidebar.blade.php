@@ -33,6 +33,9 @@
                     <flux:sidebar.item icon="plus-circle" :href="route('decks.create')" :current="request()->routeIs('decks.create')" wire:navigate>
                         {{ __('New Reviewer') }}
                     </flux:sidebar.item>
+                    <flux:sidebar.item icon="sparkles" :href="route('inspiration')" :current="request()->routeIs('inspiration')" wire:navigate data-test="sidebar-inspiration">
+                        {{ __('Inspiration') }}
+                    </flux:sidebar.item>
                     <flux:sidebar.item icon="trash" :href="route('trash')" :current="request()->routeIs('trash')" :badge="$sidebarTrash ?: null" wire:navigate data-test="sidebar-trash">
                         {{ __('Trash') }}
                     </flux:sidebar.item>
@@ -123,6 +126,6 @@
             @include('partials.confirm-dialog')
         @endpersist
 
-        @fluxScripts
+        @fluxScripts(['nonce' => \Illuminate\Support\Facades\Vite::cspNonce()])
     </body>
 </html>

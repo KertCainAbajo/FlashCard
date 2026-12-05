@@ -2,6 +2,8 @@
 
 use App\Livewire\Forms\DeckForm;
 use App\Models\Deck;
+use App\Support\ActionLimit;
+use App\Support\Quota;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Title;
@@ -18,6 +20,8 @@ new #[Title('New Reviewer')] class extends Component {
     public function save(): void
     {
         $this->authorize('create', Deck::class);
+        ActionLimit::hit('create-reviewer', 'form.title');
+        Quota::ensureCanAddReviewer(Auth::user(), 'form.title');
 
         $deck = $this->form->createFor(Auth::user());
 

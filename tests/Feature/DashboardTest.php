@@ -27,6 +27,24 @@ test('the dashboard greets the user by first name', function () {
         ->assertSee('Welcome back, Maria.');
 });
 
+test('the greeting keeps the capitals of a mixed-case name', function (string $name, string $greeting) {
+    $this->actingAs(User::factory()->create(['name' => $name]))
+        ->get(route('dashboard'))
+        ->assertSee($greeting);
+})->with([
+    ['McDonald Smith', 'Welcome back, McDonald.'],
+    ['JP Rizal', 'Welcome back, JP.'],
+    ['maria clara', 'Welcome back, Maria.'],
+    ['  Ana  ', 'Welcome back, Ana.'],
+]);
+
+test('a new user is invited to start a streak instead of seeing a 0-day streak', function () {
+    $this->actingAs(User::factory()->create())
+        ->get(route('dashboard'))
+        ->assertSee('Start a streak today')
+        ->assertDontSee('0-day streak');
+});
+
 test('the dashboard shows study stats, a streak and the reviewer to study next', function () {
     $user = User::factory()->create();
     $biology = Deck::factory()->for($user)->create(['title' => 'Biology 101']);

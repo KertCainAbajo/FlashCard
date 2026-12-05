@@ -50,6 +50,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware('can:update,deck')
         ->name('decks.generate');
 
+    // Bible verses and quotes in a full-screen, swipe-up feed.
+    Route::livewire('inspiration', 'pages::inspiration')->name('inspiration');
+
     // Deleted decks and cards: restore them or delete them forever.
     Route::livewire('trash', 'pages::trash')->name('trash');
 

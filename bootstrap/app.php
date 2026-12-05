@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\SecurityHeaders;
 use App\Livewire\Actions\Logout;
+use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -18,7 +19,13 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->web(append: [
             SecurityHeaders::class,
+            // Requests per minute per user / guest IP; covers Livewire actions too (see AppServiceProvider).
+            'throttle:web',
         ]);
+
+        // Run the headers right after the session starts (the nonce lives there), before sign-in
+        // checks, rate limits and {deck} lookups, so their 403 / 404 / 429 pages get the headers too.
+        $middleware->prependToPriorityList(before: AuthenticatesRequests::class, prepend: SecurityHeaders::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

@@ -52,12 +52,12 @@ document.addEventListener('pointerdown', (event) => {
  * The pieces are drawn on a fixed overlay, so they can leave the button without being clipped.
  */
 const BURST_PIECES = {
-    card: { size: [18, 13], svg: '<svg viewBox="0 0 18 13" xmlns="http://www.w3.org/2000/svg"><rect x="0.5" y="0.5" width="17" height="12" rx="2.5" fill="#c93277"/><path d="M4.5 5h9M4.5 8.5h6" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></svg>' },
-    paper: { size: [18, 13], svg: '<svg viewBox="0 0 18 13" xmlns="http://www.w3.org/2000/svg"><rect x="0.9" y="0.9" width="16.2" height="11.2" rx="2.2" fill="#fff" stroke="#c93277" stroke-width="1.8"/><path d="M4.5 5h9M4.5 8.5h6" stroke="#c93277" stroke-width="1.5" stroke-linecap="round"/></svg>' },
+    card: { size: [18, 13], svg: '<svg viewBox="0 0 18 13" xmlns="http://www.w3.org/2000/svg"><rect x="0.5" y="0.5" width="17" height="12" rx="2.5" fill="#7f1d23"/><path d="M4.5 5h9M4.5 8.5h6" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></svg>' },
+    paper: { size: [18, 13], svg: '<svg viewBox="0 0 18 13" xmlns="http://www.w3.org/2000/svg"><rect x="0.9" y="0.9" width="16.2" height="11.2" rx="2.2" fill="#fff" stroke="#7f1d23" stroke-width="1.8"/><path d="M4.5 5h9M4.5 8.5h6" stroke="#7f1d23" stroke-width="1.5" stroke-linecap="round"/></svg>' },
     check: { size: [15, 15], svg: '<svg viewBox="0 0 15 15" xmlns="http://www.w3.org/2000/svg"><circle cx="7.5" cy="7.5" r="7.5" fill="#16a34a"/><path d="M4.2 7.8l2.2 2.2 4.4-5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>' },
     sparkle: { size: [14, 14], svg: '<svg viewBox="0 0 12 12" xmlns="http://www.w3.org/2000/svg"><path d="M6 0l1.3 4.7L12 6l-4.7 1.3L6 12 4.7 7.3 0 6l4.7-1.3z" fill="#e0247a"/></svg>' },
     star: { size: [15, 15], svg: '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M12 1.5l3.1 6.6 7.2.9-5.3 5 1.4 7.1L12 17.6l-6.4 3.5L7 14l-5.3-5 7.2-.9z" fill="#f5b301" stroke="#d48a00" stroke-width="1.2" stroke-linejoin="round"/></svg>' },
-    dot: { size: [7, 7], svg: '<svg viewBox="0 0 6 6" xmlns="http://www.w3.org/2000/svg"><circle cx="3" cy="3" r="3" fill="#e06a9c"/></svg>' },
+    dot: { size: [7, 7], svg: '<svg viewBox="0 0 6 6" xmlns="http://www.w3.org/2000/svg"><circle cx="3" cy="3" r="3" fill="#c06d73"/></svg>' },
 };
 const BURST_MIX = ['card', 'star', 'check', 'paper', 'sparkle', 'dot', 'card', 'star', 'sparkle', 'paper', 'check', 'dot'];
 const BURST_TARGETS = 'button, [data-flux-button], [data-flux-sidebar-item], [data-flux-navlist-item], [data-ripple]';
@@ -152,7 +152,7 @@ document.addEventListener('pointerdown', (event) => {
  * Hold them back for a moment so the effect can play, then carry on (wire:navigate links still use Livewire's navigation).
  * Ctrl/Cmd/Shift-clicks, new-tab links, downloads, same-page #anchors and Livewire forms (wire:submit) are left alone.
  */
-const LEAVE_DELAY_MS = 450;
+const LEAVE_DELAY_MS = 200; // long enough to see the burst start, short enough to feel instant (pages are prefetched on mouse down)
 const hasWireAttribute = (element, prefix) => [...element.attributes].some((attribute) => attribute.name.startsWith(prefix));
 
 // wire:navigate links go on mouse release (before "click"), so hold that release back too.
@@ -417,6 +417,15 @@ document.addEventListener('click', (event) => {
 document.addEventListener('livewire:init', () => {
     window.Livewire.interceptRequest(({ onError }) => {
         onError(({ response, preventDefault }) => {
+            // Too many requests (the site-wide rate limit): a calm toast instead of an error window.
+            if (response?.status === 429) {
+                preventDefault();
+                const wait = Number(response.headers?.get?.('Retry-After')) || 60;
+                window.Flux?.toast?.({ variant: 'danger', text: `You are going too fast. Wait ${wait} seconds and try again.` });
+
+                return;
+            }
+
             if (response?.status !== 419) {
                 return;
             }
@@ -432,4 +441,276 @@ document.addEventListener('livewire:init', () => {
             window.location.reload();
         });
     });
+});
+
+/*
+ * ---------- Inspiration feed (pages/⚡inspiration) ----------
+ * Reels-style feed using the browser's own scrolling with snap points (like Instagram): fingers and
+ * trackpads move the reel directly, with real momentum, and every swipe lands on exactly one reel.
+ * The browser runs the scrolling (and the parallax in app.css), so it stays smooth.
+ * - Endless: the items are shuffled into rounds and more reels are added before you reach the end
+ *   (never the same item twice in a row). Reels far off screen are skipped by the browser
+ *   (content-visibility), so a long scroll stays light.
+ * - Mouse wheel / trackpad: one flick = one reel (smooth browser scroll). Arrow keys and buttons too.
+ * - Double-tap or double-click likes (saved on this device);
+ *   share; auto-play with a progress bar.
+ */
+const REEL_LIKES_KEY = 'acadecards.inspire.liked';
+const REEL_AUTOPLAY_MS = 9000;
+
+function shuffled(list) {
+    const copy = [...list];
+    for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+}
+
+function readLikes() {
+    try {
+        const likes = JSON.parse(localStorage.getItem(REEL_LIKES_KEY) || '[]');
+        return Array.isArray(likes) ? likes : [];
+    } catch {
+        return [];
+    }
+}
+
+document.addEventListener('alpine:init', () => {
+    window.Alpine.data('reelFeed', (items, firstIds = []) => ({
+        items,
+        firstIds,
+        tab: 'all',
+        sequence: [],   // item indexes in the order they are shown; grows as you scroll
+        rendered: 0,    // how many reels are in the page
+        pos: 0,         // the reel on screen
+        liked: readLikes(),
+        burst: null,
+        autoplay: false,
+        timer: null,
+        lastTap: { at: 0, n: -1 },
+        frame: null,
+        lastWheel: 0,
+        wheelTotal: 0,
+        wheelLocked: false,
+
+        init() {
+            this.reset();
+            this.$watch('liked', (likes) => localStorage.setItem(REEL_LIKES_KEY, JSON.stringify(likes)));
+            this.onKey = (e) => this.key(e);
+            window.addEventListener('keydown', this.onKey);
+            this.onVisibility = () => this.restartTimer();
+            document.addEventListener('visibilitychange', this.onVisibility);
+        },
+        destroy() {
+            window.removeEventListener('keydown', this.onKey);
+            document.removeEventListener('visibilitychange', this.onVisibility);
+            clearTimeout(this.timer);
+        },
+
+        get calm() {
+            return document.documentElement.hasAttribute('data-calm') || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        },
+        get pool() {
+            const all = this.items.map((_, i) => i);
+            if (this.tab === 'liked') return all.filter((i) => this.liked.includes(this.items[i].id));
+            if (this.tab === 'all') return all;
+            return all.filter((i) => this.items[i].kind === this.tab);
+        },
+        get empty() {
+            return this.pool.length === 0;
+        },
+        get reels() {
+            return this.sequence.slice(0, this.rendered).map((i, n) => ({ n, item: this.items[i] }));
+        },
+        get current() {
+            return this.empty ? null : this.items[this.sequence[this.pos]];
+        },
+        // The reels next to the current one (for the background glow).
+        get near() {
+            return this.reels.filter((r) => Math.abs(r.n - this.pos) <= 1);
+        },
+
+        // Make sure the sequence reaches index n, adding shuffled rounds as needed.
+        fill(n) {
+            const pool = this.pool;
+            if (pool.length === 0) return;
+            while (this.sequence.length <= n) {
+                const round = shuffled(pool);
+                if (round.length > 1 && round[0] === this.sequence[this.sequence.length - 1]) {
+                    round.push(round.shift()); // never the same one twice in a row
+                }
+                this.sequence.push(...round);
+            }
+        },
+        reset() {
+            const pool = this.pool;
+            // "For you" opens with today's verse and quote, then everything else shuffled.
+            const first = this.tab === 'all'
+                ? this.firstIds.map((id) => this.items.findIndex((it) => it.id === id)).filter((i) => i >= 0)
+                : [];
+            this.sequence = [...first, ...shuffled(pool.filter((i) => ! first.includes(i)))];
+            this.pos = 0;
+            this.rendered = 0;
+            this.grow();
+            this.$nextTick(() => this.$refs.feed?.scrollTo({ top: 0, behavior: 'instant' }));
+            this.restartTimer();
+        },
+        // Keep a few reels ready below the current one.
+        grow() {
+            if (this.empty) return;
+            const want = this.pos + 6;
+            this.fill(want);
+            if (this.rendered < want) this.rendered = want;
+        },
+        show(tab) {
+            if (this.tab === tab) return;
+            this.tab = tab;
+            this.reset();
+        },
+
+        onScroll() {
+            if (this.frame) return;
+            this.frame = requestAnimationFrame(() => {
+                this.frame = null;
+                const feed = this.$refs.feed;
+                const pos = Math.round(feed.scrollTop / Math.max(1, feed.clientHeight));
+                if (pos !== this.pos) {
+                    this.pos = pos;
+                    this.grow();
+                    this.restartTimer();
+                }
+            });
+        },
+        go(step) {
+            const feed = this.$refs.feed;
+            if (this.empty || ! feed) return;
+            const target = Math.max(0, this.pos + step);
+            this.fill(target + 6);
+            if (this.rendered < target + 6) this.rendered = target + 6;
+            this.$nextTick(() => feed.scrollTo({ top: target * feed.clientHeight, behavior: this.calm ? 'instant' : 'smooth' }));
+        },
+
+        // Mouse wheels and trackpads: one flick = one reel, scrolled smoothly by the browser.
+        // (Left to itself, a snapping container can bounce back after a small wheel step.)
+        // The rest of a flick, and a trackpad's momentum, are ignored until the wheel goes quiet.
+        wheel(e) {
+            if (this.empty || Math.abs(e.deltaY) < Math.abs(e.deltaX)) return;
+            e.preventDefault();
+            const now = Date.now();
+            const gap = now - this.lastWheel;
+            this.lastWheel = now;
+            if (this.wheelLocked) return;
+            if (gap > 200) this.wheelTotal = 0;
+            this.wheelTotal += e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY;
+            if (Math.abs(this.wheelTotal) >= 30) {
+                const step = this.wheelTotal > 0 ? 1 : -1;
+                this.wheelTotal = 0;
+                if (step < 0 && this.pos === 0) return;
+                this.go(step);
+                this.wheelLocked = true;
+                this.unlockWheelWhenQuiet();
+            }
+        },
+        unlockWheelWhenQuiet() {
+            setTimeout(() => {
+                if (Date.now() - this.lastWheel >= 160) {
+                    this.wheelLocked = false;
+                } else {
+                    this.unlockWheelWhenQuiet();
+                }
+            }, 80);
+        },
+
+        key(e) {
+            if (e.target.closest('input, textarea, [contenteditable]')) return;
+            if (['ArrowDown', 'PageDown', 'j'].includes(e.key) || (e.key === ' ' && ! e.target.closest('button'))) {
+                e.preventDefault();
+                this.go(1);
+            } else if (['ArrowUp', 'PageUp', 'k'].includes(e.key)) {
+                e.preventDefault();
+                this.go(-1);
+            } else if (e.key === 'l' && this.current) {
+                this.toggleLike(this.current.id);
+            }
+        },
+
+        isLiked(id) {
+            return this.liked.includes(id);
+        },
+        toggleLike(id) {
+            this.liked = this.isLiked(id) ? this.liked.filter((x) => x !== id) : [...this.liked, id];
+        },
+        // Double-tap (touch) or double-click (mouse) a reel to like it, with a big heart.
+        tap(reel) {
+            const now = Date.now();
+            if (now - this.lastTap.at < 320 && this.lastTap.n === reel.n) {
+                if (! this.isLiked(reel.item.id)) this.toggleLike(reel.item.id);
+                this.burst = reel.n;
+                setTimeout(() => { if (this.burst === reel.n) this.burst = null; }, 900);
+                this.lastTap = { at: 0, n: -1 };
+                return;
+            }
+            this.lastTap = { at: now, n: reel.n };
+        },
+
+        toggleAutoplay() {
+            this.autoplay = ! this.autoplay;
+            this.restartTimer();
+        },
+        restartTimer() {
+            clearTimeout(this.timer);
+            if (this.autoplay && ! document.hidden && ! this.empty) {
+                this.timer = setTimeout(() => this.go(1), REEL_AUTOPLAY_MS);
+            }
+        },
+
+        async share(item, messages) {
+            const text = `“${item.text}” — ${item.source}`;
+            try {
+                if (navigator.share) {
+                    await navigator.share({ text });
+                    return;
+                }
+                await navigator.clipboard.writeText(text);
+                window.Flux?.toast({ variant: 'success', text: messages.copied });
+            } catch (e) {
+                if (e?.name !== 'AbortError') window.Flux?.toast({ variant: 'danger', text: messages.failed });
+            }
+        },
+    }));
+});
+
+/*
+ * ---------- Page changes ----------
+ * Moving between pages is animated by the browser's View Transitions (wire:transition.navigate on
+ * the main area, styles in app.css "Page changes"). Browsers without them, and the first page load,
+ * get a simple fade-up of the main area instead. Calm mode / reduced motion: no animation.
+ */
+let firstPage = true;
+
+// Livewire skips the page animation while any popover is open, and hovering a sidebar link opens
+// Flux's (invisible) tooltip. Close tooltips and menus as soon as a page change starts.
+document.addEventListener('livewire:navigate', () => {
+    document.querySelectorAll(':popover-open').forEach((popover) => {
+        try {
+            popover.hidePopover();
+        } catch {
+            // already closing
+        }
+    });
+});
+
+document.addEventListener('livewire:navigated', () => {
+    const main = document.getElementById('main-content');
+    const supported = typeof document.startViewTransition === 'function';
+
+    if (main && (firstPage || ! supported) && ! effectsOff()) {
+        main.classList.remove('page-enter');
+        void main.offsetWidth; // restart the animation
+        main.classList.add('page-enter');
+        main.addEventListener('animationend', () => main.classList.remove('page-enter'), { once: true });
+    }
+
+    firstPage = false;
 });

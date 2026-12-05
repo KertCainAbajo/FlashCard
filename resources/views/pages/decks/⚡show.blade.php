@@ -3,7 +3,10 @@
 use App\Livewire\Forms\CardForm;
 use App\Models\Card;
 use App\Models\Deck;
+use App\Support\ActionLimit;
+use App\Support\Quota;
 use Flux\Flux;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Database\Eloquent\Collection;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
@@ -61,6 +64,8 @@ new class extends Component {
     public function addCard(): void
     {
         $this->authorize('update', $this->deck);
+        ActionLimit::hit('add-card', 'newCard.front');
+        Quota::ensureCanAddCards(Auth::user(), 1, 'newCard.front');
 
         $this->newCard->createIn($this->deck);
 
@@ -92,6 +97,7 @@ new class extends Component {
     public function updateCard(): void
     {
         $this->authorize('update', $this->deck);
+        ActionLimit::hit('edit-card', 'editCard.front');
 
         $this->editCard->update($this->findCard((int) $this->editingCardId));
 
@@ -104,6 +110,10 @@ new class extends Component {
     public function deleteCard(int $cardId): void
     {
         $this->authorize('update', $this->deck);
+
+        if (! ActionLimit::attempt('delete')) {
+            return;
+        }
 
         $this->findCard($cardId)->delete();
 

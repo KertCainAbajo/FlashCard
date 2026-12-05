@@ -51,6 +51,7 @@ return [
         // so 20 MB fits about 15 MB of files. Photos are shrunk first; PDFs are not.
         'max_request_mb' => (int) (env('GEMINI_MAX_REQUEST_MB') ?: 20),
         // Generations per user per 24 hours. 0 (the default) = unlimited.
+        // On a public site, a cap (e.g. 20) stops one account from running up the API bill.
         'daily_limit' => (int) env('AI_GENERATIONS_PER_DAY', 0),
     ],
 

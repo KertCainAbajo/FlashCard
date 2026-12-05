@@ -2,7 +2,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
 {{-- Eye comfort settings (Settings → Appearance), applied before the page paints. See resources/js/app.js. --}}
-<script>
+<script @nonce>
     try {
         var c = JSON.parse(localStorage.getItem('acadecards.comfort') || '{}'), r = document.documentElement;
         if (c.warm) r.setAttribute('data-warm', '');
@@ -22,4 +22,4 @@
 @fonts
 
 @vite(['resources/css/app.css', 'resources/js/app.js'])
-@fluxAppearance
+@fluxAppearance(['nonce' => \Illuminate\Support\Facades\Vite::cspNonce()])

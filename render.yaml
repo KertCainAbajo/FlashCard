@@ -1,0 +1,72 @@
+# Render Blueprint for ACADECARDS. Render reads this when you choose New > Blueprint and pick this repo.
+# Values marked "sync: false" are secrets or site-specific: Render asks for them on the first deploy
+# and they are never stored in git. Step-by-step guide: DEPLOY.md.
+services:
+  - type: web
+    name: acadecards
+    runtime: docker
+    plan: free
+    region: singapore # closest to the Philippines; create the Supabase project in Singapore too
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /up
+    autoDeploy: true # every push to main redeploys
+    envVars:
+      # --- App ---
+      - key: APP_NAME
+        value: ACADECARDS
+      - key: APP_ENV
+        value: production
+      - key: APP_DEBUG
+        value: "false"
+      - key: APP_KEY # run "php artisan key:generate --show" on your computer and paste the result
+        sync: false
+      - key: APP_URL # your Render address, e.g. https://acadecards.onrender.com (no slash at the end)
+        sync: false
+      - key: APP_TIMEZONE
+        value: Asia/Manila
+      - key: APP_OPERATOR # who runs the site, shown in the Privacy Policy and Terms
+        sync: false
+      - key: APP_CONTACT_EMAIL # contact for privacy requests, shown in the Privacy Policy
+        sync: false
+      - key: LOG_CHANNEL
+        value: stderr # logs appear in Render's "Logs" tab
+      - key: LOG_LEVEL
+        value: warning
+
+      # --- Database (Supabase) ---
+      - key: DB_CONNECTION
+        value: pgsql
+      - key: DB_URL # Supabase "Session pooler" connection string (see DEPLOY.md)
+        sync: false
+      - key: DB_SSLMODE
+        value: require
+
+      # --- Sessions, cache, queue: stored in the database ---
+      - key: SESSION_DRIVER
+        value: database
+      - key: SESSION_LIFETIME
+        value: "43200" # 30 days; users stay signed in until they log out
+      - key: SESSION_SECURE_COOKIE
+        value: "true"
+      - key: CACHE_STORE
+        value: database
+      - key: QUEUE_CONNECTION
+        value: database
+
+      # --- Security ---
+      - key: TRUSTED_PROXIES
+        value: "*" # Render's proxy: lets rate limits see each visitor's real IP, and detects https
+
+      # --- Google sign-in ---
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+
+      # --- AI (Gemini) ---
+      - key: GEMINI_API_KEY
+        sync: false
+      # GEMINI_MODEL is not set here: the app then uses gemini-3.8-flash. Add it in Render's
+      # Environment tab only to switch models (e.g. a Flash-Lite model for more free requests).
+      - key: AI_GENERATIONS_PER_DAY
+        value: "0" # 0 = no per-student limit (Google's free tier still has its own daily limit)

@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\ActionLimit;
 use App\Models\Deck;
 use App\Models\Review;
 use Flux\Flux;
@@ -138,6 +139,10 @@ new #[Title('Dashboard')] class extends Component {
      */
     public function deleteDeck(): void
     {
+        if (! ActionLimit::attempt('delete')) {
+            return;
+        }
+
         $deck = $this->findOwnDeck((int) $this->deletingDeckId);
         $this->authorize('delete', $deck);
 
@@ -182,7 +187,12 @@ new #[Title('Dashboard')] class extends Component {
 }; ?>
 
 @php
-    $firstName = \Illuminate\Support\Str::of(auth()->user()->name)->before(' ')->title();
+    // A name typed all in capitals or all in lowercase ("MARIA CLARA", "maria") is tidied to "Maria".
+    // A name with its own mixed capitals keeps them: "McDonald" stays "McDonald", "QA Tester" stays "QA".
+    $fullName = trim(auth()->user()->name);
+    $oneCase = $fullName === mb_strtoupper($fullName) || $fullName === mb_strtolower($fullName);
+    $firstName = \Illuminate\Support\Str::of($fullName)->before(' ');
+    $firstName = $oneCase ? $firstName->title() : $firstName->ucfirst();
     $stats = $this->stats;
     $week = $this->week;
     $weekMax = max(1, max(array_column($week, 'count')));
@@ -197,7 +207,7 @@ new #[Title('Dashboard')] class extends Component {
     {{-- Hero: greeting, what to study next, and this week's activity --}}
     <section class="relative overflow-hidden rounded-3xl border border-zinc-200 bg-white p-6 shadow-sm sm:p-8 dark:border-zinc-700/70 dark:bg-zinc-900">
         <div aria-hidden="true" class="pointer-events-none absolute -start-24 -top-32 size-96 rounded-full bg-brand-500/10 blur-3xl"></div>
-        <div aria-hidden="true" class="pointer-events-none absolute -end-20 -bottom-40 size-96 rounded-full bg-fuchsia-500/10 blur-3xl"></div>
+        <div aria-hidden="true" class="pointer-events-none absolute -end-20 -bottom-40 size-96 rounded-full bg-brand-500/10 blur-3xl"></div>
 
         <div class="relative grid gap-8 lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-center">
             <div class="min-w-0">
@@ -249,9 +259,15 @@ new #[Title('Dashboard')] class extends Component {
             <div class="rounded-2xl border border-zinc-200/80 bg-white/70 p-5 backdrop-blur dark:border-zinc-700/70 dark:bg-zinc-800/40" data-test="this-week">
                 <div class="flex items-center justify-between">
                     <p class="text-sm font-semibold text-zinc-900 dark:text-white">{{ __('This week') }}</p>
-                    <span class="inline-flex items-center gap-1 rounded-full bg-orange-500/10 px-2 py-0.5 text-xs font-semibold text-orange-600 dark:text-orange-300">
-                        <flux:icon.fire variant="micro" /> {{ trans_choice(':count-day streak|:count-day streak', $stats['streak']) }}
-                    </span>
+                    @if ($stats['streak'] > 0)
+                        <span class="inline-flex items-center gap-1 rounded-full bg-orange-500/10 px-2 py-0.5 text-xs font-semibold text-orange-600 dark:text-orange-300" data-test="streak-chip">
+                            <flux:icon.fire variant="micro" /> {{ trans_choice(':count-day streak|:count-day streak', $stats['streak']) }}
+                        </span>
+                    @else
+                        <span class="inline-flex items-center gap-1 rounded-full bg-zinc-500/10 px-2 py-0.5 text-xs font-medium text-zinc-500 dark:text-zinc-400" data-test="streak-chip">
+                            <flux:icon.fire variant="micro" /> {{ __('Start a streak today') }}
+                        </span>
+                    @endif
                 </div>
                 <div class="mt-4 flex gap-2" role="img" aria-label="{{ trans_choice(':count answer this week|:count answers this week', $weekTotal) }}">
                     @foreach ($week as $day)
@@ -307,7 +323,7 @@ new #[Title('Dashboard')] class extends Component {
                 ['academic-cap', __('Ready to study'), $stats['ready'], 'stat-ready', 'bg-brand-500/10 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300', __('due + new cards')],
                 ['check-circle', __('Reviewed today'), $stats['reviewedToday'], 'stat-today', 'bg-green-500/10 text-green-600 dark:bg-green-500/15 dark:text-green-300', __('answers given today')],
                 ['fire', __('Day streak'), $stats['streak'], 'stat-streak', 'bg-orange-500/10 text-orange-600 dark:bg-orange-500/15 dark:text-orange-300', __('days in a row')],
-                ['rectangle-stack', __('Total cards'), $stats['cards'], 'stat-cards', 'bg-violet-500/10 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300', trans_choice('in :count reviewer|in :count reviewers', $this->decks->count())],
+                ['rectangle-stack', __('Total cards'), $stats['cards'], 'stat-cards', 'bg-zinc-500/10 text-zinc-600 dark:bg-zinc-500/15 dark:text-zinc-300', trans_choice('in :count reviewer|in :count reviewers', $this->decks->count())],
             ] as [$icon, $label, $value, $test, $tone, $hint])
                 <div class="rounded-2xl border border-zinc-200 bg-white p-4 transition hover:shadow-md hover:shadow-zinc-950/5 dark:border-zinc-700/70 dark:bg-zinc-900" data-test="{{ $test }}">
                     <div class="flex items-center justify-between gap-3">
@@ -421,7 +437,7 @@ new #[Title('Dashboard')] class extends Component {
                         @endif
 
                         @isset($paused[$deck->id])
-                            <p class="mt-3 inline-flex w-fit items-center gap-1 rounded-full bg-violet-100 px-2.5 py-1 text-xs font-medium text-violet-700 dark:bg-violet-400/10 dark:text-violet-300" data-test="deck-paused">
+                            <p class="mt-3 inline-flex w-fit items-center gap-1 rounded-full bg-brand-100 px-2.5 py-1 text-xs font-medium text-brand-700 dark:bg-brand-400/10 dark:text-brand-300" data-test="deck-paused">
                                 <flux:icon.pause variant="micro" class="size-3.5" />
                                 {{ __('Paused · :done / :total', $paused[$deck->id]) }}
                             </p>

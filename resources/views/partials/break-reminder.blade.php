@@ -9,7 +9,7 @@
         hidden
         role="status"
         aria-live="polite"
-        class="relative overflow-hidden rounded-3xl border border-brand-500/20 bg-[#fff5f9] p-5 text-zinc-700 shadow-sm dark:border-brand-400/25 dark:bg-zinc-900 dark:text-zinc-200"
+        class="relative overflow-hidden rounded-3xl border border-brand-500/20 bg-[#fcf6f6] p-5 text-zinc-700 shadow-sm dark:border-brand-400/25 dark:bg-zinc-900 dark:text-zinc-200"
     >
         <div aria-hidden="true" class="pointer-events-none absolute inset-y-0 start-0 w-48 bg-linear-to-r from-brand-500/10 to-transparent"></div>
 

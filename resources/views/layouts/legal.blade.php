@@ -1,4 +1,4 @@
-{{-- Layout for the Privacy Policy and Terms of Use pages (same light pink style as the welcome page). --}}
+{{-- Layout for the Privacy Policy and Terms of Use pages (same light maroon-and-white style as the welcome page). --}}
 @props(['title', 'heading', 'backUrl' => null])
 
 <!DOCTYPE html>

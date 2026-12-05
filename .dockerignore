@@ -1,0 +1,41 @@
+# Never send secrets or local state into the image. Production settings come from Render's
+# environment variables (see render.yaml / DEPLOY.md), not from a .env file.
+.env
+.env.*
+!.env.example
+*.key
+auth.json
+
+# Rebuilt inside the image
+vendor
+node_modules
+public/build
+public/hot
+public/storage
+public/fonts-manifest.dev.json
+
+# Local caches: they can name dev-only packages that are not installed in production
+bootstrap/cache/*.php
+storage/logs/*
+storage/framework/cache/*
+storage/framework/sessions/*
+storage/framework/views/*
+storage/framework/testing/*
+storage/app/private/*
+storage/pail
+database/*.sqlite
+database/*.sqlite-journal
+
+# Not needed to run the site
+.git
+.github
+.idea
+.vscode
+.claude
+.phpunit.cache
+.phpunit.result.cache
+tests
+phpunit.xml
+phpstan.neon
+pint.json
+*.log

@@ -1,10 +1,12 @@
 # ACADECARDS
 
-ACADECARDS is a flashcard study app built with Laravel 13, Livewire 4 (official Livewire starter kit), Flux UI, Alpine.js, Tailwind CSS 4 and SQLite. Tests use Pest.
+ACADECARDS is a flashcard study app built with Laravel 13, Livewire 4 (official Livewire starter kit), Flux UI, Alpine.js, Tailwind CSS 4 and SQLite (Postgres on Supabase in production). Tests use Pest.
+
+To put the site online (Render + Supabase), follow [DEPLOY.md](DEPLOY.md).
 
 ## Requirements
 
-- PHP 8.3+ with the `pdo_sqlite` extension
+- PHP 8.4+ with the `pdo_sqlite` extension
 - Composer
 - Node.js 22+ and npm
 
