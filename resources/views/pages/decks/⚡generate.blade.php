@@ -332,8 +332,8 @@ new class extends Component {
             'style' => __('question style'),
             'targetDeckId' => __('reviewer'),
             'newDeckTitle' => __('new reviewer title'),
-            'cards.*.front' => __('front'),
-            'cards.*.back' => __('back'),
+            'cards.*.front' => __('question'),
+            'cards.*.back' => __('answer'),
         ];
     }
 
@@ -463,7 +463,7 @@ new class extends Component {
 
         $added = $target->addCards($cards);
 
-        Flux::toast(variant: 'success', text: trans_choice(':count card added to ":reviewer".|:count cards added to ":reviewer".', $added, ['deck' => $target->title]));
+        Flux::toast(variant: 'success', text: trans_choice(':count card added to ":reviewer".|:count cards added to ":reviewer".', $added, ['reviewer' => $target->title]));
 
         $this->redirectRoute('decks.show', $target, navigate: true);
     }
@@ -501,16 +501,15 @@ new class extends Component {
     </div>
 
     @if ($errorMessage)
-        <flux:callout variant="danger" icon="exclamation-triangle" data-test="generate-error">
-            <flux:callout.text>{{ $errorMessage }}</flux:callout.text>
-        </flux:callout>
+        <x-notice tone="danger" icon="exclamation-triangle" :title="__('Something went wrong')" data-test="generate-error">
+            {{ $errorMessage }}
+        </x-notice>
     @endif
 
     @if (! $this->available)
-        <flux:callout variant="warning" icon="information-circle">
-            <flux:callout.heading>{{ __('AI generation is not set up') }}</flux:callout.heading>
-            <flux:callout.text>{{ __('Add a GEMINI_API_KEY to the server environment to enable it.') }}</flux:callout.text>
-        </flux:callout>
+        <x-notice tone="warning" icon="wrench-screwdriver" :title="__('AI generation is not set up')">
+            {{ __('Add a GEMINI_API_KEY to the server environment to enable it.') }}
+        </x-notice>
     @elseif ($cards === [])
         {{-- Preview of a picked file --}}
         <flux:modal name="file-preview" class="w-full md:max-w-4xl" wire:close="closePreview">
@@ -538,9 +537,9 @@ new class extends Component {
                         <flux:text size="sm">{{ __('This is the text the AI will read from the file.') }}</flux:text>
                         <pre class="max-h-[70vh] overflow-auto whitespace-pre-wrap rounded-lg bg-zinc-50 p-4 font-sans text-sm text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200">{{ $this->previewText }}</pre>
                     @else
-                        <flux:callout variant="warning" icon="exclamation-triangle">
-                            <flux:callout.text>{{ __('We could not read any text from this file. It may be empty or damaged.') }}</flux:callout.text>
-                        </flux:callout>
+                        <x-notice tone="warning" icon="document-magnifying-glass" :title="__('No text found')">
+                            {{ __('We could not read any text from this file. It may be empty or damaged.') }}
+                        </x-notice>
                     @endif
                 </div>
             @endif
@@ -664,12 +663,10 @@ new class extends Component {
                 {{ __('Cards are written in the same language as your files, using only what is in them. Large photos are shrunk before sending.') }}
             </flux:text>
 
-            <flux:callout variant="secondary" icon="shield-exclamation">
-                <flux:callout.text>
-                    {{ __("Only upload files you have the right to use, and don't upload private or sensitive documents. Files are sent to Google's Gemini AI to create the cards and are deleted from our server right after. AI can make mistakes, so check the cards before saving.") }}
-                    <flux:link :href="route('privacy')" target="_blank">{{ __('Privacy Policy') }}</flux:link>
-                </flux:callout.text>
-            </flux:callout>
+            <x-notice tone="neutral" icon="shield-check" :title="__('Before you upload')">
+                {{ __("Only upload files you have the right to use, and don't upload private or sensitive documents. Files are sent to Google's Gemini AI to create the cards and are deleted from our server right after. AI can make mistakes, so check the cards before saving.") }}
+                <flux:link :href="route('privacy')" target="_blank">{{ __('Privacy Policy') }}</flux:link>
+            </x-notice>
 
             <div class="flex flex-wrap items-center justify-between gap-3">
                 @if ($this->remaining !== null)
@@ -700,7 +697,13 @@ new class extends Component {
                 <flux:heading size="lg">{{ __('Review your cards') }}</flux:heading>
                 <flux:text>{{ __('Edit, untick or remove cards. Nothing is saved until you add them.') }}</flux:text>
             </div>
-            <flux:button variant="ghost" icon="arrow-uturn-left" wire:click="startOver" wire:confirm="{{ __('Discard these cards and start over?') }}">
+            <flux:button variant="ghost" icon="arrow-uturn-left" x-on:click="$dispatch('confirm-action', {
+                title: @js(__('Discard these cards?')),
+                message: @js(__('The cards below have not been saved. Starting over throws them away.')),
+                confirm: @js(__('Discard and start over')),
+                icon: 'undo',
+                run: () => $wire.startOver(),
+            })">
                 {{ __('Start over') }}
             </flux:button>
         </div>
@@ -717,8 +720,8 @@ new class extends Component {
                         <flux:button size="sm" variant="ghost" icon="trash" wire:click="removeCard({{ $index }})" :aria-label="__('Remove card')" />
                     </div>
                     <div class="grid gap-3 md:grid-cols-2">
-                        <flux:textarea wire:model="cards.{{ $index }}.front" :label="__('Front')" rows="3" />
-                        <flux:textarea wire:model="cards.{{ $index }}.back" :label="__('Back')" rows="3" />
+                        <flux:textarea wire:model="cards.{{ $index }}.front" :label="__('Question')" rows="3" />
+                        <flux:textarea wire:model="cards.{{ $index }}.back" :label="__('Answer')" rows="3" />
                     </div>
                 </li>
             @endforeach

@@ -33,9 +33,7 @@
         </flux:radio.group>
     </flux:field>
 
-    <flux:callout icon="light-bulb" variant="secondary">
-        <flux:callout.text>
-            {{ __('Tip: Dark mode at night, a screen brightness that matches the room, and sitting an arm\'s length from the screen also reduce eye strain and headaches.') }}
-        </flux:callout.text>
-    </flux:callout>
+    <x-notice tone="brand" icon="light-bulb" :title="__('Tip')">
+        {{ __("Dark mode at night, a screen brightness that matches the room, and sitting an arm's length from the screen also reduce eye strain and headaches.") }}
+    </x-notice>
 </div>

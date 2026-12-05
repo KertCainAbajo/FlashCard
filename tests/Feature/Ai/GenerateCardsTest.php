@@ -783,3 +783,15 @@ test('the form states the real per-file size limit', function () {
 
     generator($this->deck)->assertSee("Up to 10 files, {$expected} MB each.");
 });
+
+test('the "cards added" message names the reviewer', function () {
+    Http::fake(['*' => geminiCards([['front' => 'Q1', 'back' => 'A1']])]);
+    $this->deck->update(['title' => 'Cell Biology']);
+
+    $component = generator($this->deck)
+        ->set('uploads', [notesFile()])
+        ->call('generate')
+        ->call('save');
+
+    expect(json_encode($component->effects).json_encode(session()->all()))->toContain('1 card added to \"Cell Biology\".');
+});

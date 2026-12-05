@@ -165,8 +165,12 @@ new #[Title('Trash')] class extends Component {
                                     size="sm"
                                     variant="ghost"
                                     icon="x-mark"
-                                    wire:click="deleteDeckForever({{ $deck->id }})"
-                                    wire:confirm="{{ __('Delete this reviewer and its cards forever? This cannot be undone.') }}"
+                                    x-on:click="$dispatch('confirm-action', {
+                                        title: @js(__('Delete this reviewer forever?')),
+                                        message: @js(__('":title" and its cards will be gone for good. This cannot be undone.', ['title' => $deck->title])),
+                                        confirm: @js(__('Delete forever')),
+                                        run: () => $wire.deleteDeckForever({{ $deck->id }}),
+                                    })"
                                     data-test="delete-deck-forever-{{ $deck->id }}"
                                 >
                                     {{ __('Delete forever') }}
@@ -201,8 +205,12 @@ new #[Title('Trash')] class extends Component {
                                     size="sm"
                                     variant="ghost"
                                     icon="x-mark"
-                                    wire:click="deleteCardForever({{ $card->id }})"
-                                    wire:confirm="{{ __('Delete this card forever? This cannot be undone.') }}"
+                                    x-on:click="$dispatch('confirm-action', {
+                                        title: @js(__('Delete this card forever?')),
+                                        message: @js(__('This cannot be undone.')),
+                                        confirm: @js(__('Delete forever')),
+                                        run: () => $wire.deleteCardForever({{ $card->id }}),
+                                    })"
                                     data-test="delete-card-forever-{{ $card->id }}"
                                 >
                                     {{ __('Delete forever') }}
@@ -217,24 +225,18 @@ new #[Title('Trash')] class extends Component {
         @endif
     @endif
 
-    <flux:modal name="confirm-empty-trash" class="max-w-lg">
-        <div class="space-y-6">
-            <div>
-                <flux:heading size="lg">{{ __('Delete everything in the trash?') }}</flux:heading>
-                <flux:subheading>
-                    {{ trans_choice(':count item will be deleted forever, including the cards inside deleted reviewers. This cannot be undone.|:count items will be deleted forever, including the cards inside deleted reviewers. This cannot be undone.', $this->total) }}
-                </flux:subheading>
-            </div>
+    <flux:modal name="confirm-empty-trash" variant="bare" class="alert-dialog">
+        <x-alert-panel tone="danger" icon="fire" :title="__('Delete everything in the trash?')">
+            {{ trans_choice(':count item will be deleted forever, including the cards inside deleted reviewers. This cannot be undone.|:count items will be deleted forever, including the cards inside deleted reviewers. This cannot be undone.', $this->total) }}
 
-            <div class="flex justify-end gap-2">
+            <x-slot:actions>
                 <flux:modal.close>
-                    <flux:button variant="filled">{{ __('Cancel') }}</flux:button>
+                    <flux:button variant="filled" class="w-full">{{ __('Cancel') }}</flux:button>
                 </flux:modal.close>
-
-                <flux:button variant="danger" wire:click="emptyTrash" data-test="confirm-empty-trash-button">
+                <flux:button variant="danger" icon="trash" class="w-full sm:w-auto" wire:click="emptyTrash" data-test="confirm-empty-trash-button">
                     {{ __('Delete all forever') }}
                 </flux:button>
-            </div>
-        </div>
+            </x-slot:actions>
+        </x-alert-panel>
     </flux:modal>
 </div>

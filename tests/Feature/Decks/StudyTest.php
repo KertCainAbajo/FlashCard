@@ -23,7 +23,7 @@ test('the study page loads and shows the first card with progress', function () 
     $this->get(route('decks.study', $this->deck))
         ->assertOk()
         ->assertSee('Japan')
-        ->assertSee('1 / 2')
+        ->assertSee('Card 1 of 2')
         ->assertDontSee('Kenya');
 });
 
@@ -84,7 +84,7 @@ test('rating a card schedules it, logs a review and shows the next card', functi
         ->assertSee('Japan')
         ->call('rate', $japan->id, Rating::Good->value)
         ->assertSee('Kenya')
-        ->assertSee('2 / 2');
+        ->assertSee('Card 2 of 2');
 
     $japan->refresh();
     expect($japan->repetitions)->toBe(1)
@@ -105,11 +105,12 @@ test('"again" shows the card again later in the same session', function () {
     $component = Livewire::test('pages::decks.study', ['deck' => $this->deck])
         ->call('rate', $japan->id, Rating::Again->value)
         ->assertSee('Kenya')
-        ->assertSee('2 / 3'); // Japan was added back to the end
+        ->assertSee('Card 2 of 2'); // Japan comes back at the end, but the count of cards stays the same
 
     $component->call('rate', $kenya->id, Rating::Good->value)
         ->assertSee('Japan')
-        ->assertSee('3 / 3')
+        ->assertSee('Another try')
+        ->assertSee('Another try: 1 missed card left')
         ->call('rate', $japan->id, Rating::Good->value)
         ->assertSee('Session complete!');
 
@@ -184,7 +185,7 @@ test('the summary mentions new cards left over beyond the 20-card limit', functi
     $component->assertSee('Session complete!')
         ->assertSee('1 new card is waiting.')
         ->call('restart')
-        ->assertSee('1 / 1');
+        ->assertSee('Card 1 of 1');
 });
 
 test('a rating for a card that is not on screen is ignored (double-click / stale tab)', function () {

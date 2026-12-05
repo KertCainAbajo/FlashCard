@@ -35,6 +35,19 @@ class CardForm extends Form
         ];
     }
 
+    /**
+     * Names used in error messages: users see "Question" and "Answer", not front and back.
+     *
+     * @return array<string, string>
+     */
+    protected function validationAttributes(): array
+    {
+        return [
+            'front' => __('question'),
+            'back' => __('answer'),
+        ];
+    }
+
     public function fillFrom(Card $card): void
     {
         $this->front = $card->front;

@@ -14,20 +14,27 @@ use Livewire\Wireable;
  * the current card), and what has been rated so far.
  *
  * Stored on the Livewire study component between requests (Wireable), so it holds
- * only ids and counters, never models.
+ * only ids and counters, never models. The same array is kept in the user's session
+ * so an unfinished session can be resumed later (see the study page).
+ *
+ * A practice session (a "retake") goes through every card again without changing
+ * the review schedule or the study history.
  */
 final class StudySession implements Wireable
 {
     /**
      * @param  list<int>  $queue  card ids still to show; the first one is the current card
      * @param  array<int, int>  $ratingCounts  rating value => how many times it was given
-     * @param  list<int>  $reviewedCardIds  distinct cards rated at least once
+     * @param  list<int>  $reviewedCardIds  distinct cards rated at least once, in the order first answered
+     * @param  array<int, int>  $misses  card id => how many times it was answered wrong ("Again")
      */
     public function __construct(
         public readonly int $deckId,
         private array $queue = [],
         private array $ratingCounts = [1 => 0, 2 => 0, 3 => 0, 4 => 0],
         private array $reviewedCardIds = [],
+        private bool $practice = false,
+        private array $misses = [],
     ) {}
 
     /**
@@ -36,6 +43,26 @@ final class StudySession implements Wireable
     public static function start(Deck $deck, ?CarbonInterface $now = null): self
     {
         return new self($deck->id, $deck->studyQueue($now));
+    }
+
+    /**
+     * A retake: every card in the deck (oldest first), or only the given cards,
+     * as practice that leaves the schedule alone.
+     *
+     * @param  list<int>|null  $only
+     */
+    public static function practice(Deck $deck, ?array $only = null): self
+    {
+        $ids = $deck->cards()
+            ->when($only !== null, fn ($query) => $query->whereIn('id', $only))
+            ->orderBy('id')->pluck('id')->map(intval(...))->all();
+
+        return new self($deck->id, array_values($ids), practice: true);
+    }
+
+    public function isPractice(): bool
+    {
+        return $this->practice;
     }
 
     public function currentCardId(): ?int
@@ -62,7 +89,8 @@ final class StudySession implements Wireable
     }
 
     /**
-     * Rate the current card: schedules it, logs the review, and moves on.
+     * Rate the current card: schedules it, logs the review, and moves on
+     * (a practice session only counts the answer).
      * An "Again" card goes to the back of the queue so it comes up again this session.
      *
      * Returns false (and changes nothing) if $card is not the current card, which
@@ -74,12 +102,15 @@ final class StudySession implements Wireable
             return false;
         }
 
-        $scheduler->review($card, $rating, $user);
+        if (! $this->practice) {
+            $scheduler->review($card, $rating, $user);
+        }
 
         array_shift($this->queue);
 
         if ($rating === Rating::Again) {
             $this->queue[] = $card->id;
+            $this->misses[$card->id] = ($this->misses[$card->id] ?? 0) + 1;
         }
 
         $this->ratingCounts[$rating->value]++;
@@ -108,6 +139,51 @@ final class StudySession implements Wireable
     public function reviewedCount(): int
     {
         return count($this->reviewedCardIds);
+    }
+
+    /**
+     * Cards rated this session, in the order they were first answered.
+     *
+     * @return list<int>
+     */
+    public function reviewedCardIds(): array
+    {
+        return $this->reviewedCardIds;
+    }
+
+    /**
+     * How many times each card was answered wrong (only cards missed at least once).
+     *
+     * @return array<int, int> card id => misses
+     */
+    public function misses(): array
+    {
+        return $this->misses;
+    }
+
+    /**
+     * Distinct cards in this session. Unlike the number of answers, this does not grow
+     * when a missed card is shown again.
+     */
+    public function totalCards(): int
+    {
+        return count(array_unique([...$this->reviewedCardIds, ...$this->queue]));
+    }
+
+    /**
+     * Distinct cards still to get right (not seen yet, or missed and waiting for another try).
+     */
+    public function cardsLeft(): int
+    {
+        return count(array_unique($this->queue));
+    }
+
+    /**
+     * True when the card was already answered this session (wrong), so this is another try.
+     */
+    public function isRetry(int $cardId): bool
+    {
+        return in_array($cardId, $this->reviewedCardIds, true);
     }
 
     /**
@@ -148,7 +224,7 @@ final class StudySession implements Wireable
     }
 
     /**
-     * @return array{deckId: int, queue: list<int>, ratingCounts: array<int, int>, reviewedCardIds: list<int>}
+     * @return array{deckId: int, queue: list<int>, ratingCounts: array<int, int>, reviewedCardIds: list<int>, practice: bool, misses: array<int, int>}
      */
     public function toLivewire(): array
     {
@@ -157,6 +233,8 @@ final class StudySession implements Wireable
             'queue' => $this->queue,
             'ratingCounts' => $this->ratingCounts,
             'reviewedCardIds' => $this->reviewedCardIds,
+            'practice' => $this->practice,
+            'misses' => $this->misses,
         ];
     }
 
@@ -175,11 +253,21 @@ final class StudySession implements Wireable
             }
         }
 
+        $misses = [];
+
+        foreach (self::arrayFrom($value, 'misses') as $cardId => $count) {
+            if (is_numeric($cardId) && is_numeric($count) && (int) $count > 0) {
+                $misses[(int) $cardId] = (int) $count;
+            }
+        }
+
         return new self(
             is_numeric($value['deckId'] ?? null) ? (int) $value['deckId'] : 0,
             self::intList(self::arrayFrom($value, 'queue')),
             $counts,
             self::intList(self::arrayFrom($value, 'reviewedCardIds')),
+            ($value['practice'] ?? false) === true,
+            $misses,
         );
     }
 

@@ -26,9 +26,15 @@
         <p class="mt-2 text-sm text-zinc-500">{{ __('Log in or create your free account with Google') }}</p>
 
         @if (session('error'))
-            <div role="alert" data-test="login-error" class="mt-6 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-start text-sm text-red-700">
-                <flux:icon.exclamation-triangle variant="mini" class="mt-0.5 shrink-0" />
-                <span>{{ session('error') }}</span>
+            {{-- Same look as components/notice, light only (this pop-up is always light) --}}
+            <div role="alert" data-test="login-error" class="mt-6 flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50/70 px-4 py-3.5 text-start text-sm">
+                <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-red-500/10 text-red-600" aria-hidden="true">
+                    <flux:icon.exclamation-triangle variant="mini" class="size-4.5" />
+                </span>
+                <span class="self-center leading-relaxed text-zinc-600">
+                    <span class="block font-semibold text-red-700">{{ __('Sign-in did not work') }}</span>
+                    {{ session('error') }}
+                </span>
             </div>
         @endif
 

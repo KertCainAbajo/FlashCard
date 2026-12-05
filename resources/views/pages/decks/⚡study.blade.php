@@ -4,9 +4,11 @@ use App\Enums\Rating;
 use App\Models\Card;
 use App\Models\Deck;
 use App\Services\SpacedRepetition;
+use App\Services\StudyProgress;
 use App\Services\StudySession;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
@@ -21,12 +23,21 @@ new class extends Component {
     #[Locked]
     public StudySession $session;
 
+    /**
+     * True when this visit picked up an unfinished session (see App\Services\StudyProgress).
+     */
+    #[Locked]
+    public bool $resumed = false;
+
     public function mount(Deck $deck): void
     {
         $this->authorize('view', $deck);
 
         $this->deck = $deck;
-        $this->session = StudySession::start($deck);
+
+        $saved = StudyProgress::get($deck->id);
+        $this->resumed = $saved !== null && $saved->reviewsCount() > 0;
+        $this->session = $saved ?? StudySession::start($deck);
     }
 
     /**
@@ -65,6 +76,8 @@ new class extends Component {
         }
 
         $this->session->rate($card, $rating, Auth::user(), app(SpacedRepetition::class));
+        StudyProgress::save($this->session); // so the user can leave and resume later
+        $this->resumed = false;
 
         unset($this->card);
     }
@@ -73,9 +86,56 @@ new class extends Component {
     {
         $this->authorize('view', $this->deck);
 
-        $this->session = StudySession::start($this->deck);
+        $this->startFresh(StudySession::start($this->deck));
+    }
 
-        unset($this->card, $this->nextDueAt);
+    /**
+     * "Retake": go through every card again as practice (the review schedule is not changed).
+     */
+    public function retake(): void
+    {
+        $this->authorize('view', $this->deck);
+
+        $this->startFresh(StudySession::practice($this->deck));
+    }
+
+    /**
+     * "Retake missed cards": practice only the cards answered wrong in the session that just ended.
+     */
+    public function retakeMissed(): void
+    {
+        $this->authorize('view', $this->deck);
+
+        $missed = array_keys($this->session->misses());
+
+        if ($missed !== []) {
+            $this->startFresh(StudySession::practice($this->deck, $missed));
+        }
+    }
+
+    /**
+     * Leave the study page from the "Leave this session?" dialog.
+     * $keep: true = "Resume later" (keep the place), false = "End session" (start fresh next time).
+     */
+    public function leave(string $to, bool $keep): void
+    {
+        $keep ? StudyProgress::save($this->session) : StudyProgress::forget($this->deck->id);
+
+        // Only go to a page of this site; anything else goes back to the reviewer.
+        $home = rtrim(url('/'), '/');
+        $target = $to === $home || Str::startsWith($to, $home.'/') ? $to : route('decks.show', $this->deck);
+
+        $this->redirect($target, navigate: true);
+    }
+
+    private function startFresh(StudySession $session): void
+    {
+        StudyProgress::forget($this->deck->id);
+
+        $this->session = $session;
+        $this->resumed = false;
+
+        unset($this->card, $this->nextDueAt, $this->newCardsWaiting, $this->results);
     }
 
     /**
@@ -85,6 +145,41 @@ new class extends Component {
     public function nextDueAt(): ?CarbonImmutable
     {
         return $this->deck->nextDueAt();
+    }
+
+    /**
+     * The cards answered this session for the results list: missed ones first (most missed
+     * first), then the ones answered right first time, each in the order they came up.
+     *
+     * @return array{missed: list<array{card: Card, misses: int}>, right: list<Card>}
+     */
+    #[Computed]
+    public function results(): array
+    {
+        $ids = $this->session->reviewedCardIds();
+        $misses = $this->session->misses();
+        $cards = $this->deck->cards()->whereIn('id', $ids)->get()->keyBy('id');
+
+        $missed = [];
+        $right = [];
+
+        foreach ($ids as $id) {
+            $card = $cards->get($id);
+
+            if ($card === null) {
+                continue; // deleted since
+            }
+
+            if (isset($misses[$id])) {
+                $missed[] = ['card' => $card, 'misses' => $misses[$id]];
+            } else {
+                $right[] = $card;
+            }
+        }
+
+        usort($missed, fn (array $a, array $b): int => $b['misses'] <=> $a['misses']);
+
+        return ['missed' => $missed, 'right' => $right];
     }
 
     /**
@@ -104,11 +199,23 @@ new class extends Component {
 
 @php
     $card = $this->card;
-    $done = $session->reviewsCount();
-    $total = $done + $session->remainingCount();
+    $done = $session->reviewsCount(); // answers given, counting repeats
+    $total = $session->totalCards(); // distinct cards: does not grow when a missed card comes back
+    $seen = $session->reviewedCount(); // distinct cards answered at least once
+    $finished = $total - $session->cardsLeft(); // distinct cards out of the queue (answered right)
 @endphp
 
-<div class="mx-auto flex w-full max-w-5xl flex-col gap-6 pb-10">
+{{--
+    Leaving mid-session (back button, sidebar, any in-app link) asks first: keep studying,
+    resume later (keeps your place) or end the session. Progress is saved after every answer,
+    so closing the tab or the browser's Back button also lets you resume later.
+--}}
+<div
+    class="mx-auto flex w-full max-w-5xl flex-col gap-6 pb-10"
+    data-in-progress="{{ $card !== null && $done > 0 ? 'true' : 'false' }}"
+    x-data="{ leaving: false, to: null }"
+    x-on:livewire:navigate.document="if ($el.dataset.inProgress === 'true' && ! leaving && ! $event.detail?.history) { $event.preventDefault(); to = String($event.detail.url); $flux.modal('leave-session').show() }"
+>
     @include('partials.break-reminder')
 
     {{-- Top bar: back to the reviewer, right / wrong counters, position in the session --}}
@@ -132,6 +239,16 @@ new class extends Component {
         @endif
     </div>
 
+    @if ($resumed && $card)
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand-500/20 bg-brand-500/5 px-4 py-3 text-sm text-zinc-700 dark:text-zinc-200" data-test="resumed-note">
+            <span class="flex items-center gap-2">
+                <flux:icon.play-circle variant="mini" class="text-brand-500 dark:text-brand-300" />
+                {{ __('Welcome back! You are continuing where you left off.') }}
+            </span>
+            <button type="button" wire:click="restart" class="font-semibold text-brand-600 hover:underline dark:text-brand-300" data-test="start-over">{{ __('Start over') }}</button>
+        </div>
+    @endif
+
     @if ($card === null && $session->hadNothingToStudy())
         {{-- Nothing due right now --}}
         <div class="flex flex-col items-center gap-3 rounded-3xl border border-zinc-200 bg-white px-6 py-16 text-center shadow-sm dark:border-zinc-700/70 dark:bg-zinc-900">
@@ -147,7 +264,11 @@ new class extends Component {
                         {{ __('No cards are due right now.') }}
                     @endif
                 </p>
-                <flux:button variant="primary" :href="route('dashboard')" wire:navigate class="mt-3">{{ __('Back to My Reviewers') }}</flux:button>
+                <div class="mt-3 flex flex-wrap justify-center gap-2">
+                    <flux:button icon="arrow-path" wire:click="retake" data-test="practice-anyway">{{ __('Practice anyway') }}</flux:button>
+                    <flux:button variant="primary" :href="route('dashboard')" wire:navigate>{{ __('Back to My Reviewers') }}</flux:button>
+                </div>
+                <p class="text-xs text-zinc-400 dark:text-zinc-500">{{ __('Practice goes through every card without changing your review schedule.') }}</p>
             @else
                 <span class="flex size-16 items-center justify-center rounded-full bg-zinc-100 text-zinc-400 dark:bg-zinc-800">
                     <flux:icon.rectangle-stack class="size-8" />
@@ -186,6 +307,9 @@ new class extends Component {
                 <p class="mt-1 text-zinc-500 dark:text-zinc-400">
                     {{ trans_choice('You reviewed :count card.|You reviewed :count cards.', $session->reviewedCount()) }}
                 </p>
+                @if ($session->isPractice())
+                    <p class="mt-1 text-xs text-zinc-400 dark:text-zinc-500">{{ __('Practice round: your review schedule was not changed.') }}</p>
+                @endif
             </div>
 
             <dl class="grid w-full max-w-sm grid-cols-2 gap-3">
@@ -203,6 +327,61 @@ new class extends Component {
                 </div>
             </dl>
 
+            @php($results = $this->results)
+
+            @if ($results['missed'] !== [] || $results['right'] !== [])
+                {{-- Card-by-card results: what was missed (with the answer) and what was right --}}
+                <div class="w-full max-w-2xl space-y-4 text-start" data-test="session-results">
+                    @if ($results['missed'] !== [])
+                        <section class="overflow-hidden rounded-2xl border border-red-200 dark:border-red-500/25" data-test="results-missed">
+                            <h2 class="flex items-center justify-between gap-2 bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-700 dark:bg-red-500/10 dark:text-red-300">
+                                <span class="flex items-center gap-1.5"><flux:icon.x-circle variant="mini" /> {{ __('Cards to review again') }}</span>
+                                <span class="tabular-nums">{{ count($results['missed']) }}</span>
+                            </h2>
+                            <ul class="divide-y divide-zinc-100 dark:divide-zinc-800">
+                                @foreach ($results['missed'] as $row)
+                                    <li class="grid gap-1 px-4 py-3 sm:grid-cols-2 sm:gap-4" wire:key="missed-{{ $row['card']->id }}">
+                                        <div class="min-w-0">
+                                            <p class="text-xs font-medium tracking-wide text-zinc-400 uppercase dark:text-zinc-500">{{ __('Question') }}</p>
+                                            <p class="line-clamp-3 break-words whitespace-pre-line text-zinc-900 dark:text-white">{{ $row['card']->front }}</p>
+                                        </div>
+                                        <div class="min-w-0">
+                                            <p class="flex items-center justify-between gap-2 text-xs font-medium tracking-wide text-zinc-400 uppercase dark:text-zinc-500">
+                                                {{ __('Answer') }}
+                                                <span class="rounded-full bg-red-100 px-2 py-0.5 normal-case tracking-normal text-red-600 tabular-nums dark:bg-red-500/15 dark:text-red-300" data-test="missed-times">
+                                                    {{ trans_choice('Missed :count time|Missed :count times', $row['misses']) }}
+                                                </span>
+                                            </p>
+                                            <p class="line-clamp-3 break-words whitespace-pre-line text-zinc-700 dark:text-zinc-300">{{ $row['card']->back }}</p>
+                                        </div>
+                                    </li>
+                                @endforeach
+                            </ul>
+                        </section>
+                    @endif
+
+                    @if ($results['right'] !== [])
+                        <details class="group overflow-hidden rounded-2xl border border-green-200 dark:border-green-500/25" data-test="results-right" @if ($results['missed'] === []) open @endif>
+                            <summary class="flex cursor-pointer list-none items-center justify-between gap-2 bg-green-50 px-4 py-2.5 text-sm font-semibold text-green-700 dark:bg-green-500/10 dark:text-green-300 [&::-webkit-details-marker]:hidden">
+                                <span class="flex items-center gap-1.5"><flux:icon.check-circle variant="mini" /> {{ __('Right the first time') }}</span>
+                                <span class="flex items-center gap-1 tabular-nums">
+                                    {{ count($results['right']) }}
+                                    <flux:icon.chevron-down variant="micro" class="transition group-open:rotate-180" />
+                                </span>
+                            </summary>
+                            <ul class="divide-y divide-zinc-100 dark:divide-zinc-800">
+                                @foreach ($results['right'] as $right)
+                                    <li class="grid gap-1 px-4 py-3 sm:grid-cols-2 sm:gap-4" wire:key="right-{{ $right->id }}">
+                                        <p class="line-clamp-3 break-words whitespace-pre-line text-zinc-900 dark:text-white">{{ $right->front }}</p>
+                                        <p class="line-clamp-3 break-words whitespace-pre-line text-zinc-500 dark:text-zinc-400">{{ $right->back }}</p>
+                                    </li>
+                                @endforeach
+                            </ul>
+                        </details>
+                    @endif
+                </div>
+            @endif
+
             @if ($this->nextDueAt || $this->newCardsWaiting > 0)
                 <p class="flex max-w-md items-start gap-2 rounded-xl bg-zinc-50 px-4 py-3 text-start text-sm text-zinc-600 dark:bg-zinc-800/60 dark:text-zinc-300">
                     <flux:icon.calendar-days variant="mini" class="mt-0.5 shrink-0 text-brand-500 dark:text-brand-300" />
@@ -219,8 +398,12 @@ new class extends Component {
 
             <div class="mt-1 flex flex-wrap justify-center gap-2">
                 @if ($this->newCardsWaiting > 0)
-                    <flux:button icon="arrow-path" wire:click="restart">{{ __('Study more') }}</flux:button>
+                    <flux:button icon="plus" wire:click="restart">{{ __('Study more') }}</flux:button>
                 @endif
+                @if ($results['missed'] !== [])
+                    <flux:button icon="arrow-uturn-left" wire:click="retakeMissed" data-test="retake-missed">{{ __('Retake missed cards') }}</flux:button>
+                @endif
+                <flux:button icon="arrow-path" wire:click="retake" data-test="retake">{{ __('Retake all cards') }}</flux:button>
                 <flux:button variant="primary" :href="route('dashboard')" wire:navigate>{{ __('Back to My Reviewers') }}</flux:button>
             </div>
         </div>
@@ -228,11 +411,30 @@ new class extends Component {
         {{-- Progress --}}
         <div>
             <div class="mb-2 flex items-center justify-between text-xs font-medium text-zinc-500 dark:text-zinc-400">
-                <span>{{ $card->isNew() ? __('New card') : __('Review') }}</span>
-                <span class="tabular-nums" data-test="study-progress">{{ $done + 1 }} / {{ $total }}</span>
+                <span class="flex items-center gap-2">
+                    {{ $card->isNew() ? __('New card') : __('Review') }}
+                    @if ($session->isPractice())
+                        <span class="rounded-full bg-brand-500/10 px-2 py-0.5 text-brand-600 dark:text-brand-300" data-test="practice-badge">{{ __('Practice') }}</span>
+                    @endif
+                </span>
+                <span class="flex items-center gap-2">
+                    {{-- No countdown: users can take as long as they need on every card --}}
+                    <span class="inline-flex items-center gap-1 rounded-full bg-zinc-100 px-2 py-0.5 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400" data-test="no-time-limit" title="{{ __('There is no timer. Take as long as you need.') }}">
+                        <flux:icon.clock variant="micro" /> {{ __('No time limit') }}
+                    </span>
+                    <span class="text-sm text-zinc-500 tabular-nums dark:text-zinc-400" data-test="study-progress" aria-label="{{ $session->isRetry($card->id) ? trans_choice('Another try: :count missed card left|Another try: :count missed cards left', $session->cardsLeft()) : __('Card :n of :total', ['n' => $seen + 1, 'total' => $total]) }}">
+                        @if ($session->isRetry($card->id))
+                            {{-- Missed cards come back after the first pass; the count of cards stays the same --}}
+                            <span class="font-semibold text-red-600 dark:text-red-300">{{ __('Another try') }}</span>
+                            · {!! trans_choice(':count missed card left|:count missed cards left', $session->cardsLeft(), ['count' => '<strong class="font-semibold text-zinc-900 dark:text-white">'.$session->cardsLeft().'</strong>']) !!}
+                        @else
+                            {!! __('Card :n of :total', ['n' => '<strong class="font-semibold text-zinc-900 dark:text-white">'.($seen + 1).'</strong>', 'total' => '<strong class="font-semibold text-zinc-900 dark:text-white">'.$total.'</strong>']) !!}
+                        @endif
+                    </span>
+                </span>
             </div>
             <div class="h-2 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-700/70" aria-hidden="true">
-                <div class="h-full rounded-full bg-linear-to-r from-brand-400 to-brand-500 shadow-[0_0_12px] shadow-brand-500/50 transition-all duration-500" style="width: {{ $total > 0 ? ($done / $total) * 100 : 0 }}%"></div>
+                <div class="h-full rounded-full bg-linear-to-r from-brand-400 to-brand-500 shadow-[0_0_12px] shadow-brand-500/50 transition-all duration-500" style="width: {{ $total > 0 ? ($finished / $total) * 100 : 0 }}%"></div>
             </div>
         </div>
 
@@ -431,4 +633,34 @@ new class extends Component {
             </div>
         </div>
     @endif
+    {{-- "Leave this session?" --}}
+    <flux:modal name="leave-session" variant="bare" class="alert-dialog" data-test="leave-session">
+        <x-alert-panel tone="brand" icon="pause" :title="__('Leave this study session?')">
+            {{ __('You have answered :done of :total cards. Your answers so far are already saved.', ['done' => $seen, 'total' => $total]) }}
+
+            {{-- How far along: the same bar as on the page --}}
+            <div class="mx-auto mt-4 h-1.5 w-40 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-700/70" aria-hidden="true">
+                <div class="h-full rounded-full bg-linear-to-r from-brand-400 to-brand-500" style="width: {{ $total > 0 ? ($finished / $total) * 100 : 0 }}%"></div>
+            </div>
+
+            <x-slot:actions>
+                <div class="grid w-full gap-2">
+                    <flux:modal.close>
+                        <flux:button variant="primary" icon="play" class="w-full" data-test="keep-studying">{{ __('Keep studying') }}</flux:button>
+                    </flux:modal.close>
+                    <div class="grid grid-cols-2 gap-2">
+                        <flux:button icon="bookmark" class="w-full" x-on:click="leaving = true; $wire.leave(to, true)" data-test="resume-later">
+                            {{ __('Resume later') }}
+                        </flux:button>
+                        <flux:button variant="ghost" icon="stop-circle" class="w-full text-red-600! hover:bg-red-500/10! dark:text-red-400!" x-on:click="leaving = true; $wire.leave(to, false)" data-test="end-session">
+                            {{ __('End session') }}
+                        </flux:button>
+                    </div>
+                    <p class="pt-1 text-center text-xs text-zinc-500 dark:text-zinc-400">
+                        {{ __('Resume later keeps your place. End session starts fresh next time.') }}
+                    </p>
+                </div>
+            </x-slot:actions>
+        </x-alert-panel>
+    </flux:modal>
 </div>

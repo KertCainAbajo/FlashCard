@@ -67,8 +67,8 @@ test('adding a card validates both sides', function (array $data, array $errors)
 test('card validation messages use friendly field names', function () {
     Livewire::test('pages::decks.show', ['deck' => $this->deck])
         ->call('addCard')
-        ->assertSee('The front field is required.')
-        ->assertSee('The back field is required.');
+        ->assertSee('The question field is required.')
+        ->assertSee('The answer field is required.');
 });
 
 test('a card can be edited inline', function () {
@@ -135,4 +135,45 @@ test('cards from another deck cannot be edited or deleted through this deck', fu
 
     expect($foreignCard->fresh())->not->toBeNull()
         ->front->toBe('Not yours');
+});
+
+test('cards are labelled Question and Answer, also in error messages', function () {
+    $deck = Deck::factory()->for(User::factory())->create();
+    $this->actingAs($deck->user);
+
+    $this->get(route('decks.show', $deck))
+        ->assertSee('Question')
+        ->assertSee('Answer')
+        ->assertDontSee('>Front<', escape: false);
+
+    Livewire::test('pages::decks.show', ['deck' => $deck])
+        ->set('newCard.front', '')
+        ->set('newCard.back', '')
+        ->call('addCard')
+        ->assertSee('The question field is required.')
+        ->assertSee('The answer field is required.');
+});
+
+test('the reviewer page shows its numbers and where each card is in the schedule', function () {
+    $this->travelTo(now()->startOfMinute());
+    Card::factory()->for($this->deck)->create(['front' => 'Never studied']);
+    Card::factory()->for($this->deck)->create(['front' => 'Waiting', 'due_at' => now()->subHour(), 'repetitions' => 1]);
+    Card::factory()->for($this->deck)->create(['front' => 'Learned', 'due_at' => now()->addDays(3), 'repetitions' => 2]);
+
+    $this->get(route('decks.show', $this->deck))
+        ->assertOk()
+        ->assertSeeHtml('data-test="stat-total">3<')
+        ->assertSeeHtml('data-test="stat-due">1<')
+        ->assertSeeHtml('data-test="stat-new">1<')
+        ->assertSeeHtml('data-test="stat-learned">1<')
+        ->assertSeeInOrder(['Never studied', 'New', 'Waiting', 'Due now', 'Learned', 'Due 3 days from now'])
+        ->assertSeeHtml('data-test="card-search"');
+});
+
+test('an empty reviewer offers to write a card or generate them with AI', function () {
+    $this->get(route('decks.show', $this->deck))
+        ->assertSee('No cards yet')
+        ->assertSee('Write your first card')
+        ->assertSee(route('decks.generate', $this->deck))
+        ->assertDontSeeHtml('data-test="card-search"');
 });

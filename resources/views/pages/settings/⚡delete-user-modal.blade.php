@@ -24,26 +24,23 @@ new class extends Component {
     }
 }; ?>
 
-<flux:modal name="confirm-user-deletion" :show="$errors->isNotEmpty()" focusable class="max-w-lg">
-    <form method="POST" wire:submit="deleteUser" class="space-y-6">
-        <div>
-            <flux:heading size="lg">{{ __('Are you sure you want to delete your account?') }}</flux:heading>
+<flux:modal name="confirm-user-deletion" :show="$errors->isNotEmpty()" focusable variant="bare" class="alert-dialog">
+    <form method="POST" wire:submit="deleteUser">
+        <x-alert-panel tone="danger" icon="user-minus" :title="__('Delete your account?')">
+            {{ __('Your reviewers, cards, Trash and study history will be permanently deleted. This cannot be undone.') }}
 
-            <flux:subheading>
-                {{ __('Your reviewers, cards, Trash and study history will be permanently deleted. Type DELETE below to confirm.') }}
-            </flux:subheading>
-        </div>
+            <div class="mt-5 text-start">
+                <flux:input wire:model="confirmation" :label="__('Type DELETE to confirm')" placeholder="DELETE" autocomplete="off" data-test="delete-confirmation" />
+            </div>
 
-        <flux:input wire:model="confirmation" :label="__('Type DELETE to confirm')" autocomplete="off" data-test="delete-confirmation" />
-
-        <div class="flex justify-end space-x-2 rtl:space-x-reverse">
-            <flux:modal.close>
-                <flux:button variant="filled">{{ __('Cancel') }}</flux:button>
-            </flux:modal.close>
-
-            <flux:button variant="danger" type="submit" data-test="confirm-delete-user-button">
-                {{ __('Delete account') }}
-            </flux:button>
-        </div>
+            <x-slot:actions>
+                <flux:modal.close>
+                    <flux:button variant="filled" class="w-full">{{ __('Cancel') }}</flux:button>
+                </flux:modal.close>
+                <flux:button variant="danger" type="submit" icon="trash" class="w-full sm:w-auto" data-test="confirm-delete-user-button">
+                    {{ __('Delete account') }}
+                </flux:button>
+            </x-slot:actions>
+        </x-alert-panel>
     </form>
 </flux:modal>

@@ -153,7 +153,7 @@
 
                                     {{-- The next card, waiting underneath: revealed when the top card is swiped away --}}
                                     <div class="anim-next absolute inset-0 flex flex-col items-center justify-center gap-3 rounded-3xl border border-brand-500/15 bg-white p-8 text-center opacity-0 shadow-xl shadow-brand-500/10">
-                                        <p class="text-[11px] uppercase tracking-wider text-zinc-400">{{ __('Front') }}</p>
+                                        <p class="text-[11px] uppercase tracking-wider text-zinc-400">{{ __('Question') }}</p>
                                         <p class="font-serif text-2xl leading-snug text-zinc-900" data-demo-next>{{ $demoCards[1]['front'] }}</p>
                                     </div>
 
@@ -164,11 +164,11 @@
 
                                         <div class="anim-flip relative h-[290px]">
                                             <div class="backface-hidden absolute inset-0 flex flex-col items-center justify-center gap-3 rounded-3xl border border-brand-500/15 bg-white p-8 text-center shadow-2xl shadow-brand-500/15">
-                                                <p class="text-[11px] uppercase tracking-wider text-zinc-400">{{ __('Front') }}</p>
+                                                <p class="text-[11px] uppercase tracking-wider text-zinc-400">{{ __('Question') }}</p>
                                                 <p class="font-serif text-2xl leading-snug text-zinc-900" data-demo-front>{{ $demoCards[0]['front'] }}</p>
                                             </div>
                                             <div class="backface-hidden absolute inset-0 flex [transform:rotateY(180deg)] flex-col items-center justify-center gap-3 rounded-3xl border border-brand-500/15 bg-linear-to-br from-white to-[#fff3f8] p-8 text-center shadow-2xl shadow-brand-500/15">
-                                                <p class="text-[11px] uppercase tracking-wider text-zinc-400">{{ __('Back') }}</p>
+                                                <p class="text-[11px] uppercase tracking-wider text-zinc-400">{{ __('Answer') }}</p>
                                                 <p class="font-serif text-xl leading-snug text-zinc-900" data-demo-back>{{ $demoCards[0]['back'] }}</p>
                                             </div>
                                         </div>

@@ -140,14 +140,8 @@ new #[Title('Dashboard')] class extends Component {
 @php
     $firstName = \Illuminate\Support\Str::of(auth()->user()->name)->before(' ')->title();
     $stats = $this->stats;
-    // Soft colour for each reviewer's monogram, picked from its id so it stays the same.
-    $tones = [
-        'from-brand-400 to-brand-600',
-        'from-rose-400 to-rose-600',
-        'from-fuchsia-400 to-fuchsia-600',
-        'from-pink-300 to-brand-500',
-        'from-violet-400 to-fuchsia-600',
-    ];
+    // Study sessions left part-way ("Resume later"), by deck id.
+    $paused = \App\Services\StudyProgress::summaries($this->decks->pluck('id'));
 @endphp
 
 <div class="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-8">
@@ -256,9 +250,7 @@ new #[Title('Dashboard')] class extends Component {
 
                     <article wire:key="deck-{{ $deck->id }}" class="group/deck flex flex-col rounded-2xl border border-zinc-200 bg-white p-5 transition duration-200 hover:-translate-y-0.5 hover:border-brand-500/40 hover:shadow-xl hover:shadow-brand-500/5 dark:border-zinc-700/70 dark:bg-zinc-900 dark:hover:border-brand-400/40">
                         <div class="flex items-start gap-4">
-                            <span aria-hidden="true" class="flex size-12 shrink-0 items-center justify-center rounded-xl bg-linear-to-br {{ $tones[$deck->id % count($tones)] }} font-serif text-xl font-medium text-white shadow-md">
-                                {{ \Illuminate\Support\Str::upper(\Illuminate\Support\Str::substr($deck->title, 0, 1)) }}
-                            </span>
+                            <x-deck-monogram :deck="$deck" class="size-12 rounded-xl text-xl" />
 
                             <div class="min-w-0 flex-1">
                                 <a href="{{ route('decks.show', $deck) }}" wire:navigate class="block truncate text-base font-semibold text-zinc-900 transition hover:text-brand-600 dark:text-white dark:hover:text-brand-300">
@@ -309,6 +301,12 @@ new #[Title('Dashboard')] class extends Component {
                                     {{ __(':count due', ['count' => $deck->due_cards_count]) }}
                                 </span>
                             @endif
+                            @isset($paused[$deck->id])
+                                <span class="inline-flex items-center gap-1 rounded-full bg-violet-100 px-2.5 py-1 text-violet-700 dark:bg-violet-400/10 dark:text-violet-300" data-test="deck-paused">
+                                    <flux:icon.pause variant="micro" class="size-3.5" />
+                                    {{ __('Paused · :done / :total', $paused[$deck->id]) }}
+                                </span>
+                            @endisset
                             @if ($deck->new_cards_count > 0)
                                 <span class="inline-flex items-center gap-1 rounded-full bg-brand-500/10 px-2.5 py-1 text-brand-600 dark:bg-brand-400/10 dark:text-brand-300">
                                     <flux:icon.sparkles variant="micro" class="size-3.5" />
@@ -318,7 +316,11 @@ new #[Title('Dashboard')] class extends Component {
                         </div>
 
                         <div class="mt-5 flex items-center gap-2 border-t border-zinc-100 pt-4 dark:border-zinc-800">
-                            @if ($deck->studyableCount() > 0)
+                            @isset($paused[$deck->id])
+                                <flux:button size="sm" variant="primary" icon="play" :href="route('decks.study', $deck)" wire:navigate class="flex-1" data-test="resume-deck">
+                                    {{ __('Resume') }}
+                                </flux:button>
+                            @elseif ($deck->studyableCount() > 0)
                                 <flux:button size="sm" variant="primary" icon="academic-cap" :href="route('decks.study', $deck)" wire:navigate class="flex-1">
                                     {{ __('Study now') }}
                                 </flux:button>
@@ -345,26 +347,20 @@ new #[Title('Dashboard')] class extends Component {
         </section>
     @endif
 
-    <flux:modal name="confirm-deck-deletion" class="max-w-lg">
-        <div class="space-y-6">
-            <div>
-                <flux:heading size="lg">{{ __('Move this reviewer to the trash?') }}</flux:heading>
-                <flux:subheading>
-                    @if ($this->deletingDeck)
-                        {{ trans_choice('":title" and its :count card will be moved to the trash. You can restore it from the Trash page.|":title" and its :count cards will be moved to the trash. You can restore them from the Trash page.', $this->deletingDeck->cards_count, ['title' => $this->deletingDeck->title]) }}
-                    @endif
-                </flux:subheading>
-            </div>
+    <flux:modal name="confirm-deck-deletion" variant="bare" class="alert-dialog">
+        <x-alert-panel tone="danger" icon="trash" :title="__('Move this reviewer to the trash?')">
+            @if ($this->deletingDeck)
+                {{ trans_choice('":title" and its :count card will be moved to the trash. You can restore it from the Trash page.|":title" and its :count cards will be moved to the trash. You can restore them from the Trash page.', $this->deletingDeck->cards_count, ['title' => $this->deletingDeck->title]) }}
+            @endif
 
-            <div class="flex justify-end gap-2">
+            <x-slot:actions>
                 <flux:modal.close>
-                    <flux:button variant="filled">{{ __('Cancel') }}</flux:button>
+                    <flux:button variant="filled" class="w-full">{{ __('Cancel') }}</flux:button>
                 </flux:modal.close>
-
-                <flux:button variant="danger" icon="trash" wire:click="deleteDeck" data-test="confirm-delete-deck-button">
+                <flux:button variant="danger" icon="trash" class="w-full sm:w-auto" wire:click="deleteDeck" data-test="confirm-delete-deck-button">
                     {{ __('Move to trash') }}
                 </flux:button>
-            </div>
-        </div>
+            </x-slot:actions>
+        </x-alert-panel>
     </flux:modal>
 </div>
