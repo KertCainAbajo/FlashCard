@@ -388,7 +388,7 @@ new class extends Component {
             $limiter->hit($user);
             // The generator stops itself within its time budget; leave PHP some headroom
             // on top so it never kills the request (that shows a blank error page).
-            @set_time_limit((int) config('services.gemini.total_timeout', 270) + 60);
+            @set_time_limit((int) config('services.gemini.total_timeout', 540) + 60);
 
             $cards = $generator->generate(array_values($this->uploads), new GenerationOptions(filled($this->count) ? (int) $this->count : null, QuestionStyle::from($this->style)));
 
@@ -710,7 +710,7 @@ new class extends Component {
             <div wire:loading.flex wire:target="generate" class="absolute inset-0 flex-col items-center justify-center gap-3 rounded-xl bg-white/85 text-center dark:bg-zinc-900/85">
                 <flux:icon.loading class="size-8" />
                 <flux:heading>{{ __('Generating…') }}</flux:heading>
-                <flux:text size="sm">{{ __('Reading your files and writing cards. This usually takes under a minute, but a large number of cards can take a few minutes.') }}</flux:text>
+                <flux:text size="sm">{{ __('Reading your files and writing cards. This usually takes under a minute; 150 cards or more can take a few minutes. Keep this page open.') }}</flux:text>
             </div>
         </form>
     @else

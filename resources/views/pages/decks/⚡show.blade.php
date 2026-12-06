@@ -200,7 +200,8 @@ new class extends Component {
         </dl>
     </header>
 
-    <div class="grid items-start gap-8 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
+    {{-- Side by side only on wide screens: next to the sidebar on a tablet the card list got too narrow. --}}
+    <div class="grid items-start gap-8 xl:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
         {{-- Add a card: stays in view while scrolling the list on wide screens --}}
         <form
             wire:submit="addCard"
@@ -249,7 +250,7 @@ new class extends Component {
                 matches(text) { return this.q.trim() === '' || text.includes(this.q.trim().toLowerCase()); },
                 get shown() { return [...(this.$refs.list?.children ?? [])].filter((li) => this.matches(li.dataset.search ?? '')).length; },
             }"
-            class="min-w-0"
+            class="@container min-w-0"
         >
             <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <h2 class="font-serif text-2xl font-medium text-zinc-900 dark:text-white">
@@ -301,7 +302,7 @@ new class extends Component {
                                     <p class="flex items-center gap-2 text-xs font-semibold tracking-wide text-brand-600 uppercase dark:text-brand-300">
                                         <flux:icon.pencil-square variant="micro" /> {{ __('Editing card :n', ['n' => $loop->iteration]) }}
                                     </p>
-                                    <div class="grid gap-4 md:grid-cols-2">
+                                    <div class="grid gap-4 @xl:grid-cols-2">
                                         <flux:textarea wire:model="editCard.front" :label="__('Question')" rows="3" autofocus />
                                         <flux:textarea wire:model="editCard.back" :label="__('Answer')" rows="3" />
                                     </div>
@@ -316,18 +317,18 @@ new class extends Component {
                                         {{ $loop->iteration }}
                                     </span>
 
-                                    <div class="grid min-w-0 flex-1 gap-3 md:grid-cols-2 md:gap-6">
+                                    <div class="grid min-w-0 flex-1 gap-3 @xl:grid-cols-2 @xl:gap-6">
                                         <div class="min-w-0">
                                             <p class="text-[11px] font-semibold tracking-wider text-brand-500 uppercase dark:text-brand-300">{{ __('Question') }}</p>
                                             <p class="mt-0.5 font-medium break-words whitespace-pre-line text-zinc-900 dark:text-zinc-100">{{ $card->front }}</p>
                                         </div>
-                                        <div class="min-w-0 md:border-s md:border-dashed md:border-zinc-200 md:ps-6 dark:md:border-zinc-700">
+                                        <div class="min-w-0 @xl:border-s @xl:border-dashed @xl:border-zinc-200 @xl:ps-6 dark:@xl:border-zinc-700">
                                             <p class="text-[11px] font-semibold tracking-wider text-zinc-400 uppercase dark:text-zinc-500">{{ __('Answer') }}</p>
                                             <p class="mt-0.5 break-words whitespace-pre-line text-zinc-600 dark:text-zinc-300">{{ $card->back }}</p>
                                         </div>
                                     </div>
 
-                                    <div class="flex w-24 shrink-0 flex-col items-end gap-2 sm:w-36">
+                                    <div class="flex w-20 shrink-0 flex-col items-end gap-2 @xl:w-36">
                                         {{-- Where the card is in the review schedule --}}
                                         @if ($card->isNew())
                                             <span class="rounded-full bg-brand-500/10 px-2 py-0.5 text-[11px] font-semibold text-brand-600 dark:bg-brand-500/15 dark:text-brand-300" data-test="card-status">{{ __('New') }}</span>

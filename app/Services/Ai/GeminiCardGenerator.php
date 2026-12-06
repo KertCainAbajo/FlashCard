@@ -39,7 +39,7 @@ class GeminiCardGenerator implements CardGenerator
     private const MIN_SECONDS_PER_TRY = 20;
 
     /**
-     * @param  array{key?: string|null, model?: string|null, thinking_level?: string|null, fallback_model?: string|null, base_url?: string|null, timeout?: int|null, total_timeout?: int|null, max_request_mb?: int|null}  $config  config('services.gemini')
+     * @param  array{key?: string|null, model?: string|null, thinking_level?: string|null, fallback_model?: string|null, quota_fallback_models?: list<string>, base_url?: string|null, timeout?: int|null, total_timeout?: int|null, max_request_mb?: int|null}  $config  config('services.gemini')
      */
     public function __construct(
         private readonly HttpFactory $http,
@@ -228,18 +228,22 @@ class GeminiCardGenerator implements CardGenerator
      */
     private function send(array $payload): Response
     {
+        // Main model, then the fallback, then the extra backups. Google counts the free quota
+        // separately for each model, so when one is used up (429) the next one usually still works.
         $models = array_values(array_unique(array_filter([
             (string) ($this->config['model'] ?? ''),
             (string) ($this->config['fallback_model'] ?? ''),
+            ...array_map(strval(...), (array) ($this->config['quota_fallback_models'] ?? [])),
         ])));
 
         $lastStatus = null;
+        $quotaUsedUp = false;
 
         // One time budget for the whole generation, so retries can never run past
         // PHP's time limit (which would kill the request and show a blank error page).
         $deadline = microtime(true) + $this->totalTimeout();
 
-        foreach ($models as $model) {
+        foreach ($models as $index => $model) {
             foreach (self::RETRY_DELAYS_MS as $attempt => $delayMs) {
                 $secondsLeft = (int) floor($deadline - microtime(true) - $delayMs / 1000);
 
@@ -268,15 +272,30 @@ class GeminiCardGenerator implements CardGenerator
                     'error' => Str::limit((string) $response->json('error.message', ''), 300),
                 ]);
 
-                // 429 = quota used up: retrying only burns more quota. Other 4xx: our request is wrong.
+                // 429 = this model's free quota is used up: retrying it only burns more quota,
+                // so move straight on to the next model.
+                if ($lastStatus === 429) {
+                    $quotaUsedUp = true;
+
+                    continue 2;
+                }
+
+                // A backup model Google does not offer (any more): skip it.
+                if ($lastStatus === 404 && $index > 0) {
+                    continue 2;
+                }
+
+                // Other 4xx: our request is wrong, and every model would say the same.
                 if (! in_array($lastStatus, self::TRANSIENT_STATUSES, true)) {
-                    throw $lastStatus === 429
-                        ? CardGenerationException::providerBusy()
-                        : CardGenerationException::providerError();
+                    throw CardGenerationException::providerError();
                 }
             }
 
-            // Still failing after retries: try the fallback model, if there is one.
+            // Still failing after retries: try the next model, if there is one.
+        }
+
+        if ($quotaUsedUp && in_array($lastStatus, [429, 404], true)) {
+            throw CardGenerationException::providerBusy();
         }
 
         throw $lastStatus === 503

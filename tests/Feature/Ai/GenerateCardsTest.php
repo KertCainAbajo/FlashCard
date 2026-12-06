@@ -24,6 +24,7 @@ beforeEach(function () {
         'services.gemini.key' => 'test-key',
         'services.gemini.model' => 'gemini-test-flash',
         'services.gemini.fallback_model' => 'gemini-test-fallback',
+        'services.gemini.quota_fallback_models' => [],
         'services.gemini.daily_limit' => 10,
     ]);
 
@@ -454,12 +455,61 @@ test('API errors show a friendly message', function (int $status, string $messag
     Http::assertSentCount($requests);
 })->with([
     // 429 / 400 are not retried: retrying would only burn quota or fail the same way.
-    'quota exceeded (429)' => [429, 'free quota is used up for now', 1],
+    // A 429 moves on to the fallback model once (its quota is separate).
+    'quota exceeded (429)' => [429, 'free quota is used up for now', 2],
     'bad request (400)' => [400, 'The AI service could not process this file right now.', 1],
     // Temporary errors: 2 tries on the main model + 2 on the fallback model.
     'overloaded (503)' => [503, 'is overloaded right now', 4],
     'server error (500)' => [500, 'The AI service could not process this file right now.', 4],
 ]);
+
+test('when the free quota of the main model is used up, the fallback model is used at once', function () {
+    Http::fake([
+        '*/models/gemini-test-flash:generateContent' => Http::response(['error' => ['message' => 'quota']], 429),
+        '*/models/gemini-test-fallback:generateContent' => geminiCards([['front' => 'From fallback', 'back' => 'A']]),
+    ]);
+
+    generator($this->deck)
+        ->set('uploads', [notesFile()])
+        ->call('generate')
+        ->assertSet('errorMessage', null)
+        ->assertSet('cards.0.front', 'From fallback');
+
+    Http::assertSentCount(2); // no retry of the used-up model
+});
+
+test('when both models are out of quota, the Flash-Lite backup is used', function () {
+    config(['services.gemini.quota_fallback_models' => ['gemini-test-lite']]);
+    Http::fake([
+        '*/models/gemini-test-flash:generateContent' => Http::response(['error' => ['message' => 'quota']], 429),
+        '*/models/gemini-test-fallback:generateContent' => Http::response(['error' => ['message' => 'quota']], 429),
+        '*/models/gemini-test-lite:generateContent' => geminiCards([['front' => 'From lite', 'back' => 'A']]),
+    ]);
+
+    generator($this->deck)
+        ->set('uploads', [notesFile()])
+        ->call('generate')
+        ->assertSet('errorMessage', null)
+        ->assertSet('cards.0.front', 'From lite');
+
+    Http::assertSentCount(3);
+});
+
+test('a backup model Google does not offer is skipped, and the quota message is shown', function () {
+    config(['services.gemini.quota_fallback_models' => ['gemini-test-missing']]);
+    Http::fake([
+        '*/models/gemini-test-missing:generateContent' => Http::response(['error' => ['message' => 'not found']], 404),
+        '*' => Http::response(['error' => ['message' => 'quota']], 429),
+    ]);
+
+    generator($this->deck)
+        ->set('uploads', [notesFile()])
+        ->call('generate')
+        ->assertSet('cards', [])
+        ->assertSee('free quota is used up for now', escape: false);
+
+    Http::assertSentCount(3);
+});
 
 test('a temporary 503 is retried and then succeeds', function () {
     Http::fake(['*' => Http::sequence()

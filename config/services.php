@@ -42,14 +42,19 @@ return [
         'model' => env('GEMINI_MODEL') ?: 'gemini-3.8-flash',
         // Used when the main model stays overloaded (HTTP 503). Set to the same value as model to disable.
         'fallback_model' => env('GEMINI_FALLBACK_MODEL') ?: 'gemini-3.6-flash',
+        // Tried when the models above have used up their free quota (HTTP 429): Google counts the
+        // quota per model, and Flash-Lite allows many more requests per day. Comma-separated;
+        // names Google does not offer are skipped. Exact names: AI Studio → Rate limits.
+        'quota_fallback_models' => array_values(array_filter(array_map('trim', explode(',', (string) env('GEMINI_QUOTA_FALLBACK_MODELS', 'gemini-3.1-flash-lite'))))),
         // How long the model thinks before writing (minimal, low, medium, high). Low keeps long card
         // lists fast. Set GEMINI_THINKING_LEVEL to empty ("") for a model that rejects this setting.
         'thinking_level' => env('GEMINI_THINKING_LEVEL', 'low'),
         'base_url' => 'https://generativelanguage.googleapis.com/v1beta',
-        // Seconds for one request (large card lists take minutes to write)...
-        'timeout' => (int) (env('GEMINI_TIMEOUT') ?: 240),
+        // Seconds for one request. Students ask for 150+ cards, which the AI writes in one go
+        // (one request = one unit of free quota, however many cards), so allow several minutes...
+        'timeout' => (int) (env('GEMINI_TIMEOUT') ?: 480),
         // ...and for the whole generation, including retries and the fallback model.
-        'total_timeout' => (int) (env('GEMINI_TOTAL_TIMEOUT') ?: 270),
+        'total_timeout' => (int) (env('GEMINI_TOTAL_TIMEOUT') ?: 540),
         // Largest request body (MB) of files sent inline. Base64 makes files 4/3 bigger,
         // so 20 MB fits about 15 MB of files. Photos are shrunk first; PDFs are not.
         'max_request_mb' => (int) (env('GEMINI_MAX_REQUEST_MB') ?: 20),
