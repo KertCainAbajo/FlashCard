@@ -714,3 +714,27 @@ document.addEventListener('livewire:navigated', () => {
 
     firstPage = false;
 });
+
+/*
+ * Toast countdown bar across page changes. The toasts are kept while you move around the site
+ * (@persist), but moving them into the new page restarts the bar's CSS animation, so it ran
+ * from full again while Flux's own 5-second timer kept going. Remember how far each bar had
+ * run before the page changes, and continue from there afterwards.
+ */
+document.addEventListener('livewire:navigating', () => {
+    document.querySelectorAll('.toast-timer').forEach((bar) => {
+        const run = bar.getAnimations()[0];
+
+        if (run && typeof run.currentTime === 'number') {
+            bar.dataset.elapsed = String(Math.round(run.currentTime));
+        }
+    });
+});
+
+document.addEventListener('livewire:navigated', () => {
+    document.querySelectorAll('.toast-timer[data-elapsed]').forEach((bar) => {
+        bar.style.animationDelay = `-${bar.dataset.elapsed}ms`;
+        // Its entrance already played: don't replay it on every page.
+        bar.closest('[data-flux-toast-dialog]')?.classList.add('toast-settled');
+    });
+});

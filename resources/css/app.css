@@ -355,13 +355,26 @@ dialog.alert-dialog[open]::backdrop { animation: backdrop-fade 0.3s ease-out; }
 dialog.alert-dialog[open] .alert-glyph { animation: alert-glyph-pop 0.5s 0.1s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
 html:has(dialog.alert-dialog[open]) { overflow: hidden; } /* the page behind stays still */
 
-/* Toasts: a thin bar that runs down while the toast is on screen (Flux hides it after 5 seconds). */
+/* Toasts: a bar that runs down while the toast is on screen (Flux hides it after 5 seconds).
+   Flux pauses its timer while the toasts are hovered, so the bar pauses too. Across page changes
+   the bar continues where it was (resources/js/app.js). */
 @keyframes toast-timer {
     from { scale: 1 1; }
     to { scale: 0 1; }
 }
 .toast-timer { transform-origin: left; animation: toast-timer 5s linear forwards; }
 [dir="rtl"] .toast-timer { transform-origin: right; }
+ui-toast-group:hover .toast-timer,
+ui-toast:hover .toast-timer { animation-play-state: paused; }
+
+/* Entrance: the card slides in with a little bounce, its icon pops. */
+@keyframes toast-icon-pop {
+    from { opacity: 0; scale: 0.4; }
+    to { opacity: 1; scale: 1; }
+}
+.toast-icon { animation: toast-icon-pop 0.45s 0.08s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+@media (prefers-reduced-motion: reduce) { .toast-icon { animation: none; } }
+html[data-calm] .toast-icon, .toast-settled .toast-icon { animation: none; }
 
 @media (prefers-reduced-motion: reduce) {
     dialog.alert-dialog[open], dialog.alert-dialog[open]::backdrop, dialog.alert-dialog[open] .alert-glyph { animation: none; }

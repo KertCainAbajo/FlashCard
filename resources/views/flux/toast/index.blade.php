@@ -1,8 +1,9 @@
 @blaze(fold: true, safe: ['position'])
 
 {{--
-    ACADECARDS toast (overrides Flux's): an icon chip in the variant's colour, the message, a close
-    button, and a thin bar that runs down while the toast is on screen.
+    ACADECARDS toast (overrides Flux's), same look as the AI generator's alert: a colour strip on the
+    start edge, an icon chip, a short title for the variant ("Done", "Heads up"...) over the
+    message, a close button, and a countdown bar that runs down while the toast is on screen.
     Variants: success, warning, danger, and none (shown with the brand "info" look).
     Keeps every slot, template and data attribute Flux's script fills in.
 --}}
@@ -15,12 +16,16 @@
 <ui-toast x-data x-on:toast-show.document="! $el.closest('ui-toast-group') && $el.showToast($event.detail)" popover="manual" position="{{ $position }}" wire:ignore>
     <template>
         <div {{ $attributes->only(['class'])->class('group/toast max-w-sm in-[ui-toast-group]:max-w-auto in-[ui-toast-group]:w-xs sm:in-[ui-toast-group]:w-sm') }} data-variant="" data-flux-toast-dialog>
-            <div class="relative flex overflow-hidden rounded-2xl border border-zinc-200/80 bg-white/95 p-2 shadow-xl shadow-zinc-950/10 backdrop-blur-md dark:border-zinc-700/70 dark:bg-zinc-800/95 dark:shadow-black/30">
+            <div class="relative flex overflow-hidden rounded-2xl border border-zinc-200/80 bg-white/95 p-2.5 ps-4 shadow-2xl shadow-zinc-950/15 backdrop-blur-md dark:border-zinc-700/70 dark:bg-zinc-800/95 dark:shadow-black/40">
+                {{-- Colour strip on the start edge --}}
+                <span class="absolute inset-y-0 start-0 w-1 bg-brand-500 [[data-variant=success]_&]:bg-green-500 [[data-variant=warning]_&]:bg-amber-400 [[data-variant=danger]_&]:bg-red-500" aria-hidden="true"></span>
+
                 <div class="flex flex-1 items-center gap-3 overflow-hidden has-data-flux-toast-action:gap-2">
                     <div class="flex flex-1 items-center gap-3 py-1 ps-1.5">
                         {{-- Icon chip: one per variant, shown by data-variant --}}
-                        <span class="flex size-9 shrink-0 items-center justify-center rounded-full
-                            bg-brand-500/10 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300
+                        <span class="toast-icon flex size-10 shrink-0 items-center justify-center rounded-full ring-4
+                            bg-brand-500/10 text-brand-600 ring-brand-500/[0.06] dark:bg-brand-500/15 dark:text-brand-300
+                            [[data-variant=success]_&]:ring-green-500/[0.07] [[data-variant=warning]_&]:ring-amber-400/10 [[data-variant=danger]_&]:ring-red-500/[0.07]
                             [[data-variant=success]_&]:bg-green-500/10 [[data-variant=success]_&]:text-green-600 dark:[[data-variant=success]_&]:bg-green-500/15 dark:[[data-variant=success]_&]:text-green-300
                             [[data-variant=warning]_&]:bg-amber-400/15 [[data-variant=warning]_&]:text-amber-600 dark:[[data-variant=warning]_&]:text-amber-300
                             [[data-variant=danger]_&]:bg-red-500/10 [[data-variant=danger]_&]:text-red-600 dark:[[data-variant=danger]_&]:bg-red-500/15 dark:[[data-variant=danger]_&]:text-red-300" aria-hidden="true">
@@ -42,12 +47,23 @@
                             </svg>
                         </span>
 
-                        <div class="min-w-0">
+                        <div class="min-w-0 group/body">
+                            {{-- Short title for the variant; hidden when a toast brings its own heading --}}
+                            <p class="text-[13px] font-semibold tracking-wide text-brand-700 group-has-[[data-toast-heading]:not(:empty)]/body:hidden dark:text-brand-200
+                                [[data-variant=success]_&]:text-green-700 dark:[[data-variant=success]_&]:text-green-300
+                                [[data-variant=warning]_&]:text-amber-700 dark:[[data-variant=warning]_&]:text-amber-300
+                                [[data-variant=danger]_&]:text-red-700 dark:[[data-variant=danger]_&]:text-red-300">
+                                <span class="[[data-variant=success]_&]:hidden [[data-variant=warning]_&]:hidden [[data-variant=danger]_&]:hidden">{{ __('Note') }}</span>
+                                <span class="hidden [[data-variant=success]_&]:inline">{{ __('Done') }}</span>
+                                <span class="hidden [[data-variant=warning]_&]:inline">{{ __('Heads up') }}</span>
+                                <span class="hidden [[data-variant=danger]_&]:inline">{{ __('Something went wrong') }}</span>
+                            </p>
+
                             {{-- Heading --}}
-                            <div class="text-sm font-semibold text-zinc-900 dark:text-white [&:not(:empty)+div]:font-normal [&:not(:empty)+div]:text-zinc-500 [&:not(:empty)+div]:dark:text-zinc-300 [&:not(:empty)]:pb-0.5"><slot name="heading"></slot></div>
+                            <div data-toast-heading class="text-sm font-semibold text-zinc-900 dark:text-white [&:not(:empty)+div]:font-normal [&:not(:empty)+div]:text-zinc-500 [&:not(:empty)+div]:dark:text-zinc-300 [&:not(:empty)]:pb-0.5"><slot name="heading"></slot></div>
 
                             {{-- Text --}}
-                            <div class="text-sm font-medium text-pretty text-zinc-800 dark:text-zinc-100"><slot name="text"></slot></div>
+                            <div class="text-sm text-pretty text-zinc-600 dark:text-zinc-300"><slot name="text"></slot></div>
 
                             {{-- Link --}}
                             <template name="link">
@@ -88,7 +104,9 @@
                 </div>
 
                 {{-- Time left before the toast closes by itself --}}
-                <div class="toast-timer pointer-events-none absolute inset-x-0 bottom-0 h-0.5 bg-brand-500/60 [[data-variant=success]_&]:bg-green-500/70 [[data-variant=warning]_&]:bg-amber-400/80 [[data-variant=danger]_&]:bg-red-500/70" aria-hidden="true"></div>
+                <div class="pointer-events-none absolute inset-x-0 bottom-0 h-1 bg-zinc-100 dark:bg-zinc-700/60" aria-hidden="true">
+                    <div class="toast-timer h-full bg-brand-500 [[data-variant=success]_&]:bg-green-500 [[data-variant=warning]_&]:bg-amber-400 [[data-variant=danger]_&]:bg-red-500"></div>
+                </div>
             </div>
         </div>
     </template>
