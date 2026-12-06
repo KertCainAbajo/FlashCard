@@ -511,6 +511,23 @@ test('a backup model Google does not offer is skipped, and the quota message is 
     Http::assertSentCount(3);
 });
 
+test('the error alert matches the kind of problem and closes itself', function (int $status, string $kind, string $title) {
+    Http::fake(['*' => Http::response(['error' => ['message' => 'x']], $status)]);
+
+    generator($this->deck)
+        ->set('uploads', [notesFile()])
+        ->call('generate')
+        ->assertSet('errorKind', $kind)
+        ->assertSeeHtml('data-kind="'.$kind.'"')
+        ->assertSee($title)
+        ->assertSeeHtml('anim-alert-countdown')
+        ->assertSeeHtml('aria-label="Close message"');
+})->with([
+    'quota used up' => [429, 'limit', 'AI limit reached for now'],
+    'overloaded' => [503, 'busy', 'The AI is busy'],
+    'other error' => [400, 'error', 'Something went wrong'],
+]);
+
 test('a temporary 503 is retried and then succeeds', function () {
     Http::fake(['*' => Http::sequence()
         ->push(['error' => ['message' => 'high demand']], 503)

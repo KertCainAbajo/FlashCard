@@ -136,6 +136,17 @@ select:focus[data-flux-control] {
     50% { transform: translate(30px, -20px) scale(1.08); }
 }
 
+/* Countdown bar of a self-closing alert (see the AI generator): its end closes the alert. */
+@keyframes alert-countdown {
+    from { transform: scaleX(1); }
+    to { transform: scaleX(0); }
+}
+
+.anim-alert-countdown { animation: alert-countdown 5s linear forwards; transform-origin: left; }
+[dir='rtl'] .anim-alert-countdown { transform-origin: right; }
+.group\/alert:hover .anim-alert-countdown,
+.group\/alert:focus-within .anim-alert-countdown { animation-play-state: paused; }
+
 @keyframes count-bump {
     0% { transform: scale(1); }
     40% { transform: scale(1.25); }

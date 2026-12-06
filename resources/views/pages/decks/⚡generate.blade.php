@@ -89,6 +89,12 @@ new class extends Component {
 
     public ?string $errorMessage = null;
 
+    /**
+     * What kind of problem $errorMessage is, for its look: limit (quota or daily cap used up),
+     * busy (Google overloaded or too slow) or error (anything else).
+     */
+    public string $errorKind = 'error';
+
     public function mount(Deck $deck): void
     {
         $this->authorize('update', $deck);
@@ -360,6 +366,7 @@ new class extends Component {
     {
         $this->authorize('update', $this->deck);
         $this->errorMessage = null;
+        $this->errorKind = 'error';
 
         $this->validate($this->uploadRules());
 
@@ -376,6 +383,7 @@ new class extends Component {
             }
 
             if ($limiter->tooMany($user)) {
+                $this->errorKind = 'limit';
                 $this->errorMessage = __('You have used all :max AI generations for today. You can generate again in :time.', [
                     'max' => $limiter->maxPerDay(),
                     'time' => now()->addSeconds($limiter->availableIn($user))->diffForHumans(syntax: \Carbon\CarbonInterface::DIFF_ABSOLUTE),
@@ -395,6 +403,11 @@ new class extends Component {
             $this->cards = array_map(fn (array $card): array => [...$card, 'selected' => true], $cards);
         } catch (CardGenerationException $e) {
             $this->errorMessage = $e->getMessage();
+            $this->errorKind = match ($e->reason) {
+                CardGenerationException::PROVIDER_BUSY => 'limit',
+                CardGenerationException::PROVIDER_OVERLOADED, CardGenerationException::TIMED_OUT => 'busy',
+                default => 'error',
+            };
 
             $notSent = in_array($e->reason, [CardGenerationException::UNREADABLE_FILE, CardGenerationException::TOO_LARGE, CardGenerationException::NOT_CONFIGURED], true);
             $keepFiles = $notSent;
@@ -451,6 +464,7 @@ new class extends Component {
             ->all();
 
         if ($cards === []) {
+            $this->errorKind = 'error';
             $this->errorMessage = __('Select at least one card to add.');
 
             return;
@@ -468,6 +482,7 @@ new class extends Component {
 
             Quota::ensureCanAddCards($user, count($cards), 'cards');
         } catch (ValidationException $e) {
+            $this->errorKind = 'error';
             $this->errorMessage = collect($e->errors())->flatten()->first();
 
             return;
@@ -520,9 +535,47 @@ new class extends Component {
     </div>
 
     @if ($errorMessage)
-        <x-notice tone="danger" icon="exclamation-triangle" :title="__('Something went wrong')" data-test="generate-error">
-            {{ $errorMessage }}
-        </x-notice>
+        @php
+            $alert = match ($errorKind) {
+                'limit' => ['title' => __('AI limit reached for now'), 'icon' => 'clock', 'box' => 'border-amber-200 bg-white dark:border-amber-400/25 dark:bg-zinc-900', 'accent' => 'bg-amber-400', 'chip' => 'bg-amber-400/15 text-amber-700 ring-amber-400/10 dark:text-amber-300', 'title_class' => 'text-amber-800 dark:text-amber-200'],
+                'busy' => ['title' => __('The AI is busy'), 'icon' => 'arrow-path', 'box' => 'border-amber-200 bg-white dark:border-amber-400/25 dark:bg-zinc-900', 'accent' => 'bg-amber-400', 'chip' => 'bg-amber-400/15 text-amber-700 ring-amber-400/10 dark:text-amber-300', 'title_class' => 'text-amber-800 dark:text-amber-200'],
+                default => ['title' => __('Something went wrong'), 'icon' => 'exclamation-triangle', 'box' => 'border-red-200 bg-white dark:border-red-500/25 dark:bg-zinc-900', 'accent' => 'bg-red-500', 'chip' => 'bg-red-500/10 text-red-600 ring-red-500/10 dark:text-red-300', 'title_class' => 'text-red-700 dark:text-red-200'],
+            };
+        @endphp
+
+        {{-- Closes itself after 5 s (when the countdown bar runs out); hovering or focusing it pauses the countdown. --}}
+        <div
+            wire:key="generate-error-{{ md5($errorKind.$errorMessage) }}"
+            x-data="{ open: true }"
+            x-show="open"
+            x-transition:enter="transition duration-300 ease-out"
+            x-transition:enter-start="opacity-0 -translate-y-2"
+            x-transition:leave="transition duration-300 ease-in"
+            x-transition:leave-end="opacity-0 -translate-y-2"
+            role="alert"
+            class="group/alert relative overflow-hidden rounded-2xl border shadow-lg shadow-zinc-900/5 {{ $alert['box'] }}"
+            data-test="generate-error"
+            data-kind="{{ $errorKind }}"
+        >
+            <span class="absolute inset-y-0 start-0 w-1 {{ $alert['accent'] }}" aria-hidden="true"></span>
+
+            <div class="flex items-start gap-3.5 py-4 ps-5 pe-3">
+                <span class="flex size-10 shrink-0 items-center justify-center rounded-full ring-4 {{ $alert['chip'] }}" aria-hidden="true">
+                    <flux:icon :name="$alert['icon']" variant="mini" class="size-5" />
+                </span>
+
+                <div class="min-w-0 flex-1 self-center">
+                    <p class="font-semibold {{ $alert['title_class'] }}">{{ $alert['title'] }}</p>
+                    <p class="mt-0.5 text-sm leading-relaxed text-zinc-600 dark:text-zinc-300">{{ $errorMessage }}</p>
+                </div>
+
+                <flux:button size="sm" variant="ghost" icon="x-mark" x-on:click="open = false" :aria-label="__('Close message')" class="shrink-0 text-zinc-400!" />
+            </div>
+
+            <span class="absolute inset-x-0 bottom-0 h-0.5 bg-zinc-100 dark:bg-zinc-800" aria-hidden="true">
+                <span class="anim-alert-countdown block h-full {{ $alert['accent'] }}" x-on:animationend="open = false"></span>
+            </span>
+        </div>
     @endif
 
     @if (! $this->available)
